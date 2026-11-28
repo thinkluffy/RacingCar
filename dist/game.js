@@ -134,6 +134,9 @@ function makeCar(color){const root=new THREE.Group();const g=new THREE.Group();r
 }
 const car=makeCar(0xff6c37);
 const opponents=[{car:makeCar(0xc5dfc8),distance:8,lane:-4.5,speed:43.2},{car:makeCar(0xe6b952),distance:15,lane:3.5,speed:44.8},{car:makeCar(0x547e96),distance:23,lane:-2,speed:46.1}];
+const FINISH_COAST_SECONDS = 2.4;
+let finishElapsed = 0;
+let finishSpeed = 0;
 let state='menu',speed=0,progress=-12,lateral=2.4,steer=0,drift=0,lateralVelocity=0,nitro=100,time=0,lap=1,lapStart=0,bestRace=Infinity,finishRank=0,countTime=0,cameraMode=0,collisionCooldown=0,toastUntil=0;
 const renderCockpit = createCockpit($('cockpit'));
 const skidmarks = createSkidmarks(scene);
@@ -164,12 +167,43 @@ function setSound() {
 function formatTime(t){const m=Math.floor(t/60),s=Math.floor(t%60),ms=Math.floor(t%1*1000);return `${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}.${String(ms).padStart(3,'0')}`;}
 function show(id,on=true){$(id).classList.toggle('hidden',!on);}
 function toast(msg){$('toast').textContent=msg;$('toast').style.opacity='1';toastUntil=performance.now()+2200;}
-function resetRace(){skidmarks.reset();countdownBeat=null;goUntil=0;raceAudio.stopCue();speed=0;progress=-12;lateral=2.4;steer=0;drift=0;lateralVelocity=0;car.userData.flame.visible=false;nitro=100;time=0;lap=1;lapStart=0;bestRace=Infinity;finishRank=0;collisionCooldown=0;keys.clear();opponents.forEach((o,i)=>{o.distance=8+i*8;o.finishTime=null;});}
+function resetRace(){show('finishBanner',false);finishElapsed=0;skidmarks.reset();countdownBeat=null;goUntil=0;raceAudio.stopCue();speed=0;progress=-12;lateral=2.4;steer=0;drift=0;lateralVelocity=0;car.userData.flame.visible=false;nitro=100;time=0;lap=1;lapStart=0;bestRace=Infinity;finishRank=0;collisionCooldown=0;keys.clear();opponents.forEach((o,i)=>{o.distance=8+i*8;o.finishTime=null;});}
 function startRace(){resetRace();$('pause').setAttribute('aria-label','Pause race');state='countdown';countTime=3;document.body.classList.add('racing');show('intro',false);show('edition',false);show('raceHud');show('speedometer');show('touchControls');show('finish',false);show('pauseModal',false);show('help',false);if(soundOn)raceAudio.start();toast('Get ready for three laps');}
 function pauseRace(){if(state==='racing'||state==='countdown'){stateBeforePause=state;state='paused';raceAudio.stopCue();raceAudio.update(false,0,0);keys.clear();show('pauseModal');$('pause').setAttribute('aria-label','Resume race');}else if(state==='paused')resumeRace();}
 let stateBeforePause='racing';function resumeRace(){if(state!=='paused')return;state=stateBeforePause;show('pauseModal',false);$('pause').setAttribute('aria-label','Pause race');}
 function home(){resetRace();state='menu';document.body.classList.remove('racing');show('finish',false);show('pauseModal',false);show('intro');show('edition');show('raceHud',false);show('speedometer',false);show('touchControls',false);$('countdown').textContent='';}
-function finishRace(){finishRank=1+opponents.filter(o=>o.finishTime!==null&&o.finishTime!==undefined||o.distance>progress).length;state='finished';keys.clear();show('finish');show('touchControls',false);$('finishTitle').textContent=finishRank===1?'You won!':'Race complete';$('resultPosition').innerHTML=`0${finishRank} <span>/ 04</span>`;$('resultTime').textContent=`Race time  ${formatTime(time)}`;$('resultBest').textContent=`Best lap  ${formatTime(bestRace)}`;}
+function finishRace() {
+  // Capture the classification before the cars roll beyond the timing line.
+  finishRank = 1 + opponents.filter(o => o.finishTime != null || o.distance > progress).length;
+  state = 'finishing';
+  finishElapsed = 0;
+  finishSpeed = speed;
+  keys.clear();
+  car.userData.flame.visible = false;
+  toastUntil = 0;
+  show('touchControls', false);
+  show('finishBanner');
+  $('finishTitle').textContent = finishRank === 1 ? 'You won!' : 'Race complete';
+  $('resultPosition').innerHTML = '0' + finishRank + ' <span>/ 04</span>';
+  $('resultTime').textContent = 'Race time  ' + formatTime(time);
+  $('resultBest').textContent = 'Best lap  ' + formatTime(bestRace);
+}
+
+function updateFinishCoast(dt) {
+  finishElapsed = Math.min(finishElapsed + dt, FINISH_COAST_SECONDS);
+  const remaining = 1 - finishElapsed / FINISH_COAST_SECONDS;
+  const previousSpeed = speed;
+  speed = finishSpeed * remaining;
+  progress += (previousSpeed + speed) * .5 * dt;
+  steer = THREE.MathUtils.damp(steer, 0, 5, dt);
+  drift = THREE.MathUtils.damp(drift, 0, 5, dt);
+  for (const opponent of opponents) opponent.distance += opponent.speed * remaining * dt;
+  if (remaining > 0) return;
+  state = 'finished';
+  show('finishBanner', false);
+  show('finish');
+  $('finishTitle').focus({preventScroll:true});
+}
 $('start').onclick=startRace;$('again').onclick=startRace;$('restart').onclick=startRace;$('home').onclick=home;$('pause').onclick=pauseRace;$('resume').onclick=resumeRace;$('sound').onclick=setSound;$('camera').onclick=()=>{cameraMode=1-cameraMode;toast(cameraMode?'Cockpit view':'Chase view');};$('how').onclick=()=>show('help');$('closeHelp').onclick=()=>show('help',false);
 const gameScreen = $('game');
 const fullscreenButton = $('fullscreen');
@@ -271,7 +305,7 @@ $('speed').textContent=String(Math.round(speed*3.6)).padStart(3,'0');$('gear').t
 const sliding=state==='racing' && speed>12 && Math.abs(lateral)<ROAD_HALF-1.6 &&
   pressed('ShiftLeft','ShiftRight') && Math.abs(drift)>.15;
 skidmarks.update(car,sliding,time);
-raceAudio.update(state==='racing' && soundOn,speed,sliding?Math.abs(drift):0);
+raceAudio.update((state==='racing' || state==='finishing') && soundOn,speed,sliding?Math.abs(drift):0);
 show('driftIndicator',state==='racing'&&Math.abs(drift)>.2);renderCockpit(cameraMode===1 && state!=='menu', Math.round(speed*3.6), $('gear').textContent,nitro,steer*.65+drift*.25);updateDriftSmoke(dt);
 if(now>toastUntil)$('toast').style.opacity='0';drawMap();renderer.render(scene,camera);}
 let previous=performance.now();function animate(now){requestAnimationFrame(animate);const dt=Math.min((now-previous)/1000,.05);previous=now;if(state==='countdown'){countTime-=dt;const beat=Math.max(0,Math.ceil(countTime));
@@ -280,7 +314,7 @@ if(beat!==countdownBeat) {
   $('countdown').textContent=beat || 'GO!';
   if(soundOn)raceAudio.countdown(beat===0);
 }
-if(countTime<=0){state='racing';goUntil=.5;toast('W / ↑ Accelerate · Shift to drift · Space to boost');}}if(state==='racing'){const steps=Math.ceil(dt/.016);for(let i=0;i<steps&&state==='racing';i++)updatePhysics(dt/steps);if(goUntil && time>=goUntil){goUntil=0;$('countdown').textContent='';}}updateScene(dt,now);}requestAnimationFrame(animate);
+if(countTime<=0){state='racing';goUntil=.5;toast('W / ↑ Accelerate · Shift to drift · Space to boost');}}if(state==='racing'){const steps=Math.ceil(dt/.016);for(let i=0;i<steps&&state==='racing';i++)updatePhysics(dt/steps);if(goUntil && time>=goUntil){goUntil=0;$('countdown').textContent='';}}else if(state==='finishing'){updateFinishCoast(dt);}updateScene(dt,now);}requestAnimationFrame(animate);
 function resize() {
   const {clientWidth: width, clientHeight: height} = gameScreen;
   if (!width || !height) return;
