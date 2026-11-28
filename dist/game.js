@@ -171,7 +171,54 @@ let stateBeforePause='racing';function resumeRace(){if(state!=='paused')return;s
 function home(){resetRace();state='menu';document.body.classList.remove('racing');show('finish',false);show('pauseModal',false);show('intro');show('edition');show('raceHud',false);show('speedometer',false);show('touchControls',false);$('countdown').textContent='';}
 function finishRace(){finishRank=1+opponents.filter(o=>o.finishTime!==null&&o.finishTime!==undefined||o.distance>progress).length;state='finished';keys.clear();show('finish');show('touchControls',false);$('finishTitle').textContent=finishRank===1?'日落属于冠军。':'漂亮的冲线。';$('resultPosition').innerHTML=`0${finishRank} <span>/ 04</span>`;$('resultTime').textContent=`总用时  ${formatTime(time)}`;$('resultBest').textContent=`最快单圈  ${formatTime(bestRace)}`;}
 $('start').onclick=startRace;$('again').onclick=startRace;$('restart').onclick=startRace;$('home').onclick=home;$('pause').onclick=pauseRace;$('resume').onclick=resumeRace;$('sound').onclick=setSound;$('camera').onclick=()=>{cameraMode=1-cameraMode;toast(cameraMode?'座舱视角':'追尾视角');};$('how').onclick=()=>show('help');$('closeHelp').onclick=()=>show('help',false);
-addEventListener('keydown',e=>{if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault();if(e.repeat)return;if(e.code==='Enter'&&state==='menu'&&$('help').classList.contains('hidden'))startRace();if(e.code==='Escape'){if(!$('help').classList.contains('hidden'))show('help',false);else pauseRace();}if(e.code==='KeyC')$('camera').click();if(e.code==='KeyM')setSound();keys.add(e.code);});addEventListener('keyup',e=>keys.delete(e.code));addEventListener('blur',()=>{keys.clear();if(state==='racing'||state==='countdown')pauseRace();});document.addEventListener('visibilitychange',()=>{if(document.hidden&&(state==='racing'||state==='countdown'))pauseRace();});
+const gameScreen = $('game');
+const fullscreenButton = $('fullscreen');
+const fullscreenElement = () => document.fullscreenElement || document.webkitFullscreenElement;
+
+function syncFullscreenButton() {
+  const active = fullscreenElement() === gameScreen;
+  const label = active ? '退出全屏' : '进入全屏';
+  fullscreenButton.classList.toggle('is-fullscreen', active);
+  fullscreenButton.setAttribute('aria-label', label);
+  fullscreenButton.title = label + ' (F)';
+}
+
+async function toggleFullscreen() {
+  try {
+    if (fullscreenElement() === gameScreen) {
+      const exit = document.exitFullscreen || document.webkitExitFullscreen;
+      await exit.call(document);
+    } else {
+      const enter = gameScreen.requestFullscreen || gameScreen.webkitRequestFullscreen;
+      if (!enter) {
+        toast('当前浏览器不支持游戏全屏');
+        return;
+      }
+      await enter.call(gameScreen);
+    }
+  } catch {
+    toast('当前窗口未允许全屏，请在独立浏览器窗口中打开游戏');
+  }
+  syncFullscreenButton();
+}
+
+fullscreenButton.addEventListener('click', event => {
+  if(event.detail > 0) fullscreenButton.blur();
+  toggleFullscreen();
+});
+document.addEventListener('fullscreenchange', syncFullscreenButton);
+document.addEventListener('webkitfullscreenchange', syncFullscreenButton);
+syncFullscreenButton();
+
+addEventListener('keydown',e=>{
+  if(e.code==='KeyF' && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+    e.preventDefault();
+    if(!e.repeat) toggleFullscreen();
+    return;
+  }
+  if(e.target===fullscreenButton && (e.code==='Enter' || e.code==='Space')) return;
+  if(e.code==='Escape' && fullscreenElement()===gameScreen) return;
+  if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault();if(e.repeat)return;if(e.code==='Enter'&&state==='menu'&&$('help').classList.contains('hidden'))startRace();if(e.code==='Escape'){if(!$('help').classList.contains('hidden'))show('help',false);else pauseRace();}if(e.code==='KeyC')$('camera').click();if(e.code==='KeyM')setSound();keys.add(e.code);});addEventListener('keyup',e=>keys.delete(e.code));addEventListener('blur',()=>{keys.clear();if(state==='racing'||state==='countdown')pauseRace();});document.addEventListener('visibilitychange',()=>{if(document.hidden&&(state==='racing'||state==='countdown'))pauseRace();});
 for(const b of document.querySelectorAll('[data-key]')){b.addEventListener('pointerdown',e=>{e.preventDefault();b.setPointerCapture(e.pointerId);keys.add(b.dataset.key);b.style.background='#fb754ac9';});const release=()=>{keys.delete(b.dataset.key);b.style.background='';};b.addEventListener('pointerup',release);b.addEventListener('pointercancel',release);b.addEventListener('lostpointercapture',release);}
 const pressed=(...codes)=>codes.some(c=>keys.has(c));
 const mapCtx=$('map').getContext('2d');
@@ -234,4 +281,12 @@ if(beat!==countdownBeat) {
   if(soundOn)raceAudio.countdown(beat===0);
 }
 if(countTime<=0){state='racing';goUntil=.5;toast('W / ↑ 油门 · SHIFT 漂移 · 空格 氮气');}}if(state==='racing'){const steps=Math.ceil(dt/.016);for(let i=0;i<steps&&state==='racing';i++)updatePhysics(dt/steps);if(goUntil && time>=goUntil){goUntil=0;$('countdown').textContent='';}}updateScene(dt,now);}requestAnimationFrame(animate);
-function resize(){renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();}addEventListener('resize',resize);resize();
+function resize() {
+  const {clientWidth: width, clientHeight: height} = gameScreen;
+  if (!width || !height) return;
+  renderer.setSize(width,height,false);
+  camera.aspect=width/height;
+  camera.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe(gameScreen);
+resize();

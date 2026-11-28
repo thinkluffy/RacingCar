@@ -31,3 +31,13 @@ body.racing footer{justify-content:flex-end}.controls-legend{margin-right:auto}
 @media (max-height:480px) {
   .in-cockpit #trackCard { display:none; }
 }
+
+#game:fullscreen { width:100%; height:100%; min-height:0; background:#173a38; }
+#game:-webkit-full-screen { width:100%; height:100%; min-height:0; background:#173a38; }
+.screen-icon { position:absolute; inset:0; margin:auto; width:15px; height:15px; }
+.screen-icon i { position:absolute; width:5px; height:5px; border:solid currentColor; border-width:1.5px 0 0 1.5px; }
+.screen-icon i:nth-child(1) { top:0; left:0; }
+.screen-icon i:nth-child(2) { top:0; right:0; transform:rotate(90deg); }
+.screen-icon i:nth-child(3) { bottom:0; right:0; transform:rotate(180deg); }
+.screen-icon i:nth-child(4) { bottom:0; left:0; transform:rotate(270deg); }
+.is-fullscreen .screen-icon i { rotate:180deg; }
