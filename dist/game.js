@@ -159,25 +159,25 @@ function setSound() {
   if(soundOn) raceAudio.start();
   raceAudio.mute(!soundOn);
   $('sound').querySelector('span').style.display=soundOn?'none':'';
-  $('sound').setAttribute('aria-label',soundOn?'关闭音效':'开启音效');
+  $('sound').setAttribute('aria-label',soundOn?'Mute sound':'Unmute sound');
 }
 function formatTime(t){const m=Math.floor(t/60),s=Math.floor(t%60),ms=Math.floor(t%1*1000);return `${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}.${String(ms).padStart(3,'0')}`;}
 function show(id,on=true){$(id).classList.toggle('hidden',!on);}
 function toast(msg){$('toast').textContent=msg;$('toast').style.opacity='1';toastUntil=performance.now()+2200;}
 function resetRace(){skidmarks.reset();countdownBeat=null;goUntil=0;raceAudio.stopCue();speed=0;progress=-12;lateral=2.4;steer=0;drift=0;lateralVelocity=0;car.userData.flame.visible=false;nitro=100;time=0;lap=1;lapStart=0;bestRace=Infinity;finishRank=0;collisionCooldown=0;keys.clear();opponents.forEach((o,i)=>{o.distance=8+i*8;o.finishTime=null;});}
-function startRace(){resetRace();$('pause').setAttribute('aria-label','暂停游戏');state='countdown';countTime=3;document.body.classList.add('racing');show('intro',false);show('edition',false);show('raceHud');show('speedometer');show('touchControls');show('finish',false);show('pauseModal',false);show('help',false);if(soundOn)raceAudio.start();toast('3 圈峡谷竞速 · 准备出发');}
-function pauseRace(){if(state==='racing'||state==='countdown'){stateBeforePause=state;state='paused';raceAudio.stopCue();raceAudio.update(false,0,0);keys.clear();show('pauseModal');$('pause').setAttribute('aria-label','继续比赛');}else if(state==='paused')resumeRace();}
-let stateBeforePause='racing';function resumeRace(){if(state!=='paused')return;state=stateBeforePause;show('pauseModal',false);$('pause').setAttribute('aria-label','暂停游戏');}
+function startRace(){resetRace();$('pause').setAttribute('aria-label','Pause race');state='countdown';countTime=3;document.body.classList.add('racing');show('intro',false);show('edition',false);show('raceHud');show('speedometer');show('touchControls');show('finish',false);show('pauseModal',false);show('help',false);if(soundOn)raceAudio.start();toast('Get ready for three laps');}
+function pauseRace(){if(state==='racing'||state==='countdown'){stateBeforePause=state;state='paused';raceAudio.stopCue();raceAudio.update(false,0,0);keys.clear();show('pauseModal');$('pause').setAttribute('aria-label','Resume race');}else if(state==='paused')resumeRace();}
+let stateBeforePause='racing';function resumeRace(){if(state!=='paused')return;state=stateBeforePause;show('pauseModal',false);$('pause').setAttribute('aria-label','Pause race');}
 function home(){resetRace();state='menu';document.body.classList.remove('racing');show('finish',false);show('pauseModal',false);show('intro');show('edition');show('raceHud',false);show('speedometer',false);show('touchControls',false);$('countdown').textContent='';}
-function finishRace(){finishRank=1+opponents.filter(o=>o.finishTime!==null&&o.finishTime!==undefined||o.distance>progress).length;state='finished';keys.clear();show('finish');show('touchControls',false);$('finishTitle').textContent=finishRank===1?'日落属于冠军。':'漂亮的冲线。';$('resultPosition').innerHTML=`0${finishRank} <span>/ 04</span>`;$('resultTime').textContent=`总用时  ${formatTime(time)}`;$('resultBest').textContent=`最快单圈  ${formatTime(bestRace)}`;}
-$('start').onclick=startRace;$('again').onclick=startRace;$('restart').onclick=startRace;$('home').onclick=home;$('pause').onclick=pauseRace;$('resume').onclick=resumeRace;$('sound').onclick=setSound;$('camera').onclick=()=>{cameraMode=1-cameraMode;toast(cameraMode?'座舱视角':'追尾视角');};$('how').onclick=()=>show('help');$('closeHelp').onclick=()=>show('help',false);
+function finishRace(){finishRank=1+opponents.filter(o=>o.finishTime!==null&&o.finishTime!==undefined||o.distance>progress).length;state='finished';keys.clear();show('finish');show('touchControls',false);$('finishTitle').textContent=finishRank===1?'You won!':'Race complete';$('resultPosition').innerHTML=`0${finishRank} <span>/ 04</span>`;$('resultTime').textContent=`Race time  ${formatTime(time)}`;$('resultBest').textContent=`Best lap  ${formatTime(bestRace)}`;}
+$('start').onclick=startRace;$('again').onclick=startRace;$('restart').onclick=startRace;$('home').onclick=home;$('pause').onclick=pauseRace;$('resume').onclick=resumeRace;$('sound').onclick=setSound;$('camera').onclick=()=>{cameraMode=1-cameraMode;toast(cameraMode?'Cockpit view':'Chase view');};$('how').onclick=()=>show('help');$('closeHelp').onclick=()=>show('help',false);
 const gameScreen = $('game');
 const fullscreenButton = $('fullscreen');
 const fullscreenElement = () => document.fullscreenElement || document.webkitFullscreenElement;
 
 function syncFullscreenButton() {
   const active = fullscreenElement() === gameScreen;
-  const label = active ? '退出全屏' : '进入全屏';
+  const label = active ? 'Exit fullscreen' : 'Enter fullscreen';
   fullscreenButton.classList.toggle('is-fullscreen', active);
   fullscreenButton.setAttribute('aria-label', label);
   fullscreenButton.title = label + ' (F)';
@@ -191,13 +191,13 @@ async function toggleFullscreen() {
     } else {
       const enter = gameScreen.requestFullscreen || gameScreen.webkitRequestFullscreen;
       if (!enter) {
-        toast('当前浏览器不支持游戏全屏');
+        toast('This browser does not support fullscreen.');
         return;
       }
       await enter.call(gameScreen);
     }
   } catch {
-    toast('当前窗口未允许全屏，请在独立浏览器窗口中打开游戏');
+    toast('Open the game in a separate browser window for fullscreen.');
   }
   syncFullscreenButton();
 }
@@ -243,14 +243,14 @@ lateral-=lateralVelocity*dt;
 // A little outward pressure rewards lifting off the throttle through sharper corners.
 const f=trackAt(startDistance+progress),nf=trackAt(startDistance+progress+5);const cross=f.tangent.z*nf.tangent.x-f.tangent.x*nf.tangent.z;
 lateral-=cross*speed*speed*dt*.013;
-if(Math.abs(lateral)>16){lateral=clamp(lateral,-16,16);speed*=Math.pow(.3,dt);if(collisionCooldown===0){toast('驶回赛道，找回速度');collisionCooldown=2;}}
+if(Math.abs(lateral)>16){lateral=clamp(lateral,-16,16);speed*=Math.pow(.3,dt);if(collisionCooldown===0){toast('Return to the track to regain speed');collisionCooldown=2;}}
 progress+=speed*dt;
 if(boosting) nitro=Math.max(0,nitro-24*dt);
 else if(drifting && Math.abs(drift)>.15) nitro=Math.min(100,nitro+10*dt);
 car.userData.flame.visible=boosting;car.userData.flame.scale.z=.75+Math.random()*.5;
-for(let i=0;i<opponents.length;i++){const o=opponents[i];if(o.distance>=TOTAL_LAPS*trackLength)continue;const wobble=Math.sin(time*.35+i)*1.1;o.distance+=o.speed*(1+.045*Math.sin(time*.6+i))*dt;if(o.distance>=TOTAL_LAPS*trackLength)o.finishTime=time;const delta=o.distance-progress;if(Math.abs(delta)<4.7&&Math.abs(o.lane+wobble-lateral)<2.6&&collisionCooldown===0){speed*=.65;lateral+=lateral>o.lane?1.3:-1.3;collisionCooldown=1.2;toast('发生碰撞 · 留意旁车');}}
+for(let i=0;i<opponents.length;i++){const o=opponents[i];if(o.distance>=TOTAL_LAPS*trackLength)continue;const wobble=Math.sin(time*.35+i)*1.1;o.distance+=o.speed*(1+.045*Math.sin(time*.6+i))*dt;if(o.distance>=TOTAL_LAPS*trackLength)o.finishTime=time;const delta=o.distance-progress;if(Math.abs(delta)<4.7&&Math.abs(o.lane+wobble-lateral)<2.6&&collisionCooldown===0){speed*=.65;lateral+=lateral>o.lane?1.3:-1.3;collisionCooldown=1.2;toast('Contact! Watch for traffic.');}}
 const newLap=Math.max(1,Math.floor(progress/trackLength)+1);
-if(newLap>lap){const lapTime=time-lapStart;bestRace=Math.min(bestRace,lapTime);lapStart=time;if(!storedBest||lapTime<storedBest){storedBest=lapTime;try{localStorage.setItem('sunset-circuit-best',String(storedBest));}catch{}$('best').innerHTML=`${storedBest.toFixed(2)} <span>SEC</span>`;}lap=newLap;if(lap>TOTAL_LAPS){finishRace();}else toast(`第 ${lap} / ${TOTAL_LAPS} 圈 · 单圈 ${formatTime(lapTime)}`);}
+if(newLap>lap){const lapTime=time-lapStart;bestRace=Math.min(bestRace,lapTime);lapStart=time;if(!storedBest||lapTime<storedBest){storedBest=lapTime;try{localStorage.setItem('sunset-circuit-best',String(storedBest));}catch{}$('best').innerHTML=`${storedBest.toFixed(2)} <span>SEC</span>`;}lap=newLap;if(lap>TOTAL_LAPS){finishRace();}else toast(`Lap ${lap} of ${TOTAL_LAPS} · Last lap ${formatTime(lapTime)}`);}
 if(offroad&&speed>30)$('speed').style.color='#ffb87b';else $('speed').style.color='';
 }
 const cameraTarget=new THREE.Vector3(),lookTarget=new THREE.Vector3();let cameraInitialized=false;
@@ -280,7 +280,7 @@ if(beat!==countdownBeat) {
   $('countdown').textContent=beat || 'GO!';
   if(soundOn)raceAudio.countdown(beat===0);
 }
-if(countTime<=0){state='racing';goUntil=.5;toast('W / ↑ 油门 · SHIFT 漂移 · 空格 氮气');}}if(state==='racing'){const steps=Math.ceil(dt/.016);for(let i=0;i<steps&&state==='racing';i++)updatePhysics(dt/steps);if(goUntil && time>=goUntil){goUntil=0;$('countdown').textContent='';}}updateScene(dt,now);}requestAnimationFrame(animate);
+if(countTime<=0){state='racing';goUntil=.5;toast('W / ↑ Accelerate · Shift to drift · Space to boost');}}if(state==='racing'){const steps=Math.ceil(dt/.016);for(let i=0;i<steps&&state==='racing';i++)updatePhysics(dt/steps);if(goUntil && time>=goUntil){goUntil=0;$('countdown').textContent='';}}updateScene(dt,now);}requestAnimationFrame(animate);
 function resize() {
   const {clientWidth: width, clientHeight: height} = gameScreen;
   if (!width || !height) return;

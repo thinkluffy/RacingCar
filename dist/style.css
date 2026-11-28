@@ -41,3 +41,5 @@ body.racing footer{justify-content:flex-end}.controls-legend{margin-right:auto}
 .screen-icon i:nth-child(3) { bottom:0; right:0; transform:rotate(180deg); }
 .screen-icon i:nth-child(4) { bottom:0; left:0; transform:rotate(270deg); }
 .is-fullscreen .screen-icon i { rotate:180deg; }
+#toast { max-width:calc(100% - 2rem); width:max-content; white-space:normal; text-align:center; }
+.touch-controls button { padding-inline:2px; }
