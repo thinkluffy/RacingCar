@@ -1,3 +1,4 @@
+import {buildMcLaren} from './mclaren.js';
 import * as THREE from './vendor/three.module.js';
 
 import {createCockpit} from './cockpit.js?v=2';
@@ -111,7 +112,18 @@ function settleCar(vehicle,frame,lane,heading,bodyRoll) {
   vehicle.userData.body.position.y=heightSum/4-.14;
   vehicle.userData.body.rotation.z=bodyRoll;
 }
-function makeCar(color){const root=new THREE.Group();const g=new THREE.Group();root.add(g);const paint=material(color,{metalness:.16,roughness:.5});box(2.65,.65,4.8,paint,0,.9,0,g);box(2.8,.24,4.6,paint,0,.64,0,g);box(2.15,.65,2.2,paint,0,1.53,-.25,g);const windshield=box(2.05,.53,.12,mats.glass,0,1.55,.87,g);windshield.rotation.x=-.25;box(2.03,.46,.1,mats.glass,0,1.53,-1.37,g);for(const x of [-1.09,1.09])box(.025,.48,1.65,mats.glass,x,1.55,-.22,g);box(2.15,.14,2.1,paint,0,1.91,-.28,g);box(.34,.02,1.3,mats.black,0,1.24,1.55,g);box(2.5,.18,.45,mats.black,0,.6,2.28,g);for(const x of [-.93,.93]){box(.58,.22,.09,mats.light,x,1.02,2.43,g);box(.55,.18,.08,material(0xe74326,{emissive:0xff3010,emissiveIntensity:.5}),x,1.02,-2.43,g);}for(const x of [-.9,.9])box(.12,.5,.12,mats.black,x,1.35,-1.95,g);box(3,.12,.7,paint,0,1.62,-2.1,g);const flame=new THREE.Group();for(const x of [-.8,.8]){const mesh=new THREE.Mesh(new THREE.ConeGeometry(.22,2,5),new THREE.MeshBasicMaterial({color:0x8ce9fc}));mesh.rotation.x=-Math.PI/2;mesh.position.set(x,.64,-3.15);flame.add(mesh);}flame.visible=false;g.add(flame);root.userData.flame=flame;
+function buildRivalBody(g,paint) {
+  box(2.65,.65,4.8,paint,0,.9,0,g);box(2.8,.24,4.6,paint,0,.64,0,g);box(2.15,.65,2.2,paint,0,1.53,-.25,g);const windshield=box(2.05,.53,.12,mats.glass,0,1.55,.87,g);windshield.rotation.x=-.25;box(2.03,.46,.1,mats.glass,0,1.53,-1.37,g);for(const x of [-1.09,1.09])box(.025,.48,1.65,mats.glass,x,1.55,-.22,g);box(2.15,.14,2.1,paint,0,1.91,-.28,g);box(.34,.02,1.3,mats.black,0,1.24,1.55,g);box(2.5,.18,.45,mats.black,0,.6,2.28,g);for(const x of [-.93,.93]){box(.58,.22,.09,mats.light,x,1.02,2.43,g);box(.55,.18,.08,material(0xe74326,{emissive:0xff3010,emissiveIntensity:.5}),x,1.02,-2.43,g);}for(const x of [-.9,.9])box(.12,.5,.12,mats.black,x,1.35,-1.95,g);box(3,.12,.7,paint,0,1.62,-2.1,g);
+}
+
+function makeCar(color,player=false) {
+  const root=new THREE.Group();
+  const g=new THREE.Group();
+  root.add(g);
+  const paint=material(color,{metalness:.16,roughness:.5});
+  if(player) buildMcLaren(g,{paint,glass:mats.glass,carbon:mats.black,headlight:mats.light});
+  else buildRivalBody(g,paint);
+  const flame=new THREE.Group();for(const x of (player?[-.62,.62]:[-.8,.8])){const mesh=new THREE.Mesh(new THREE.ConeGeometry(.22,2,5),new THREE.MeshBasicMaterial({color:0x8ce9fc}));mesh.rotation.x=-Math.PI/2;mesh.position.set(x,player?.85:.64,player?-3.78:-3.15);flame.add(mesh);}flame.visible=false;g.add(flame);root.userData.flame=flame;
   root.userData.body=g;
   root.userData.wheels=[];
   for(const x of [-1.38,1.38]) {
@@ -132,7 +144,7 @@ function makeCar(color){const root=new THREE.Group();const g=new THREE.Group();r
   scene.add(root);
   return root;
 }
-const car=makeCar(0xff6c37);
+const car=makeCar(0xff7600,true);
 const opponents=[{car:makeCar(0xc5dfc8),distance:8,lane:-4.5,speed:43.2},{car:makeCar(0xe6b952),distance:15,lane:3.5,speed:44.8},{car:makeCar(0x547e96),distance:23,lane:-2,speed:46.1}];
 const FINISH_COAST_SECONDS = 2.4;
 let finishElapsed = 0;
