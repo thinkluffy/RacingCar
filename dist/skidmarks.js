@@ -34,7 +34,8 @@ export function createSkidmarks(scene) {
       const sin=Math.sin(car.rotation.y), cos=Math.cos(car.rotation.y);
       const rearX=car.position.x-1.5*sin, rearZ=car.position.z-1.5*cos;
       if(previous && Math.hypot(previous.x-rearX,previous.z-rearZ)<.55) return;
-      const edges=[-1.56,-1.2,1.2,1.56].map(offset=>[rearX+cos*offset,.195,rearZ-sin*offset]);
+      const rearHeight=car.position.y+.195+1.5*Math.sin(car.rotation.x);
+      const edges=[-1.56,-1.2,1.2,1.56].map(offset=>[rearX+cos*offset,rearHeight+offset*Math.sin(car.rotation.z),rearZ-sin*offset]);
       if(previous && Math.hypot(previous.x-rearX,previous.z-rearZ)<5) {
         let cursor=next*vertices*3;
         for(const i of [0,2]) {

@@ -1,3 +1,4 @@
+import {onLanguageChange,t} from './i18n.js?v=2';
 import * as THREE from './vendor/three.module.js';
 
 // The timing line sits in the middle of the pit straight, with room behind it for the grid.
@@ -24,10 +25,13 @@ export function buildGrandPrixVenue(scene, frame, trackAt) {
     const canvas=document.createElement('canvas');
     canvas.width=768; canvas.height=96;
     const ctx=canvas.getContext('2d');
-    ctx.fillStyle=background; ctx.fillRect(0,0,768,96);
-    ctx.fillStyle='#ffffff'; ctx.textAlign='center'; ctx.font='italic bold 60px sans-serif';
-    ctx.fillText(text,384,69,710);
     const texture=new THREE.CanvasTexture(canvas); texture.colorSpace=THREE.SRGBColorSpace;
+    function draw(){
+      ctx.fillStyle=background; ctx.fillRect(0,0,768,96);
+    ctx.fillStyle='#ffffff'; ctx.textAlign='center'; ctx.font='italic bold 60px sans-serif';
+      ctx.fillText(t(text),384,69,710);texture.needsUpdate=true;
+    }
+    if(text==='PIT LANE') texture.addEventListener('dispose',onLanguageChange(draw)); else draw();
     const mesh=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map:texture}));
     mesh.position.set(x,y,z); mesh.rotation.y=yaw; scene.add(mesh);
   }

@@ -1,45 +1,67 @@
+import {makePaceProfile,resetRival,driveRival} from '../dist/rival-ai.js';
+import {coastPoint} from '../dist/coast.js';
+import { t } from '../dist/i18n.js';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
+import {alpinePoint} from '../dist/alpine.js';
 import {grandPrixPoint} from '../dist/grand-prix.js';
 import * as THREE from '../dist/vendor/three.module.js';
 // Exercise the actual game update functions without requiring a WebGL renderer.
 const source=readFileSync(new URL('../dist/game.js',import.meta.url),'utf8');
 const extract=(from,to)=>source.slice(source.indexOf(from),source.indexOf(to,source.indexOf(from)));
-for (const isGrandPrix of [false,true]) verifyCircuit(isGrandPrix);
+for (const id of ['canyon','grand-prix','alpine','coast']) verifyCircuit(id);
 
-function verifyCircuit(isGrandPrix) {
+function verifyCircuit(id) {
+const isCoast=id==='coast',isGrandPrix=id==='grand-prix',isAlpine=id==='alpine';
 const elements=new Map();
 const visible=new Map();
-const context=vm.createContext({THREE,Math,console,isGrandPrix,grandPrixPoint,localStorage:{setItem(){}},$:id=>{if(!elements.has(id))elements.set(id,{style:{},textContent:'',innerHTML:'',focus(){}});return elements.get(id);},toast(){},show(id,on=true){visible.set(id,on)}});
+const context=vm.createContext({THREE,Math,console,t,isCoast,coastPoint,makePaceProfile,resetRival,driveRival,renderBestLap(){},isAlpine,alpinePoint,isGrandPrix,grandPrixPoint,localStorage:{setItem(){}},$:id=>{if(!elements.has(id))elements.set(id,{style:{},textContent:'',innerHTML:'',focus(){}});return elements.get(id);},toast(){},show(id,on=true){visible.set(id,on)}});
 vm.runInContext(`
 const bestLapKey=isGrandPrix?"sunset-grand-prix-best":"sunset-circuit-best";
 const clamp=THREE.MathUtils.clamp, TAU=Math.PI*2, ROAD_HALF=9.5, TOTAL_LAPS=3;
 ${extract('function track(t)', 'function ribbon(')}
-${extract('const startDistance=', 'const startFrame=')}
+measureCourse();
 let speed=0,progress=-12,lateral=0,steer=0,drift=0,lateralVelocity=0,nitro=100,time=0,lap=1,lapStart=0,bestRace=Infinity,storedBest=0,finishRank=0,collisionCooldown=0,state='racing';
 const FINISH_COAST_SECONDS=2.4;let finishElapsed=0,finishSpeed=0,toastUntil=0;
 const keys=new Set();
 const car={userData:{flame:{visible:false,scale:{z:1}}}};
-const opponents=[{distance:8,lane:-4.5,speed:43.2,finishTime:null},{distance:16,lane:3.5,speed:44.8,finishTime:null},{distance:24,lane:-2,speed:46.1,finishTime:null}];
+const opponents=[{},{},{}];opponents.forEach((o,i)=>resetRival(o,i,(isGrandPrix?-24:8)+i*8));
 const pressed=(...codes)=>codes.some(c=>keys.has(c));
 ${extract('function formatTime(t)', 'function show(')}
-${extract('function finishRace()', "$('start').onclick")}
+${extract('function finishRace(', "$('start').onclick")}
 ${extract('function updatePhysics(dt)', 'const cameraTarget=')}
 `,context);
 const run=s=>vm.runInContext(s,context);
+// Compare the full field against the previous constant-pace drivers over the same three laps.
+const timings=run(`(()=>{
+  const field=[{},{},{}],legacy=[{},{},{}],base=[43.2,44.8,46.1];
+  field.forEach((o,i)=>resetRival(o,i,(isGrandPrix?-24:8)+i*8));
+  legacy.forEach((o,i)=>o.distance=field[i].distance);
+  const parked={distance:-1000,lane:0,speed:0},dt=1/60,end=3*trackLength;
+  for(let tick=1;tick<18000;tick++){
+    const clock=tick*dt;
+    field.forEach(o=>{if(o.finishTime!=null)return;driveRival(o,field,parked,paceAt,dt);if(o.distance>=end)o.finishTime=clock;});
+    legacy.forEach((o,i)=>{if(o.finishTime!=null)return;o.distance+=base[i]*(1+.045*Math.sin(clock*.6+i))*dt;if(o.distance>=end)o.finishTime=clock;});
+    if(legacy.every(o=>o.finishTime)&&field.every(o=>o.finishTime))break;
+  }
+  return field.map((o,i)=>[legacy[i].finishTime,o.finishTime]);
+})()`);
+console.log(id,'three-lap rival times (before / after)',timings.map(pair=>pair.map(n=>n.toFixed(1)).join('/')).join(', '));
+for(const [oldTime,newTime] of timings)assert(newTime>0 && newTime<oldTime*.98,'Each rival finishes faster than its previous pace');
 run("keys.add('KeyW'); for(let i=0;i<120;i++)updatePhysics(1/60)");assert(run('speed')>20,'Throttle accelerates');
 const baseline=run('lateral');
 run("keys.clear();keys.add('ArrowRight');for(let i=0;i<20;i++)updatePhysics(1/60)");assert(run('lateral')<baseline,'Right input moves toward screen-right (negative track normal)');
 const afterRight=run('lateral');
 run("keys.clear();keys.add('ArrowLeft');for(let i=0;i<40;i++)updatePhysics(1/60)");assert(run('lateral')>afterRight,'Left input moves toward screen-left');
-run("lateral=0;keys.clear();keys.add('KeyW');keys.add('Space');for(let i=0;i<90;i++)updatePhysics(1/60)");assert(run('nitro')<70,'Boost consumes nitro');assert(run('speed')>55,'Boost increases speed');
+const preBoostSpeed=run('speed');
+run("lateral=0;keys.clear();keys.add('KeyW');keys.add('Space');for(let i=0;i<90;i++)updatePhysics(1/60)");assert(run('nitro')<70,'Boost consumes nitro');assert(isAlpine ? run('speed')>preBoostSpeed+23 : run('speed')>55,'Boost increases speed');
 const afterBoost=run('nitro');
 run("keys.clear();keys.add('KeyS');for(let i=0;i<180;i++)updatePhysics(1/60)");assert.equal(run('speed'),0,'Braking stops car');assert.equal(run('nitro'),afterBoost,'Braking does not charge nitro');
 run("speed=59;lateral=14;keys.clear();keys.add('KeyW');for(let i=0;i<60;i++)updatePhysics(1/60)");assert(run('speed')<40,'Off-road slows car');
 
 // Drift is distinct from nitro and releases back to normal grip.
-run("speed=38;lateral=0;steer=0;drift=0;lateralVelocity=0;nitro=50;progress=300;keys.clear();keys.add('ShiftLeft');keys.add('ArrowRight');for(let i=0;i<20;i++)updatePhysics(1/60)");
+run("speed=38;lateral=0;steer=0;drift=0;lateralVelocity=0;nitro=50;progress=isCoast?0:300;keys.clear();keys.add('ShiftLeft');keys.add('ArrowRight');for(let i=0;i<20;i++)updatePhysics(1/60)");
 assert(run('drift')>.5,'Shift plus right steering engages drift');assert(run('nitro')>50,'Drift restores nitro');assert(run('lateral')<0,'Drift preserves right steering direction');
 const afterDrift=run('nitro');
 run("keys.clear();for(let i=0;i<60;i++)updatePhysics(1/60)");assert.equal(run('nitro'),afterDrift,'Coasting does not charge nitro');assert(Math.abs(run('drift'))<.01,'Releasing Shift recovers grip');
@@ -65,5 +87,33 @@ assert.equal(visible.get('finishBanner'),false);
 for(const key of ['time','finishRank','bestRace']) assert.equal(run(key),atLine[key]);
 assert(run('bestRace')>0&&Number.isFinite(run('bestRace')),'Lap time recorded');assert(run('finishRank')>=1&&run('finishRank')<=4,'Valid ranking');
 run("state='racing';progress=trackLength*3+.3;opponents[0].finishTime=1;opponents[0].distance=trackLength*3+.01;opponents[1].distance=0;opponents[2].distance=0;opponents[1].finishTime=null;opponents[2].finishTime=null;finishRace()");assert.equal(run('finishRank'),2,'An already-finished rival stays ahead');
-console.log(isGrandPrix?'Grand Prix':'Canyon Run','PASS: acceleration, both steering directions, drift and release, Space nitro, brake, off-road, three-lap finish, lap timing and finished-rival ranking.');
+// A rival crossing before the player must brake independently, including across substeps.
+run(`opponents.forEach((o,i)=>resetRival(o,i,0));time=80;progress=0;
+  opponents[0].distance=3*trackLength-.4;opponents[0].speed=55;updatePhysics(1/60);`);
+const crossing=run('({...opponents[0]})');
+assert(crossing.finishTime>80 && crossing.finishTime<run('time'));
+run('for(let i=0;i<30;i++)updatePhysics(1/60)');
+assert(run('opponents[0].distance')>crossing.distance+10);
+assert(run('opponents[0].speed')<crossing.speed && run('opponents[0].speed')>0);
+// A trailing rival can still cross after the player's results are visible.
+run(`finishRace();opponents[1].distance=3*trackLength-220;opponents[1].speed=50;
+  for(let i=0;i<540;i++)updateFinishCoast(1/60);`);
+assert.equal(run('state'),'finished');
+assert(run('opponents[1].finishTime')>run('time+FINISH_COAST_SECONDS'));
+assert.equal(run('opponents[0].finishTime'),crossing.finishTime);
+for(const i of [0,1]){
+  const rival=run(`opponents[${i}]`);
+  assert.equal(rival.speed,0);
+  assert(Math.abs(rival.distance-run('3*trackLength')-rival.finishSpeed*1.2)<1e-6);
+}
+assert.equal(run('finishRank'),2);
+const parked=run('opponents[0].distance');run('updateFinishCoast(.05)');
+assert.equal(run('opponents[0].distance'),parked);
+// Both cars cross in one simulation step; the player's earlier crossing wins.
+run(`state='racing';lap=3;time=100;speed=55;lateral=0;progress=3*trackLength-.1;
+  opponents.forEach((o,i)=>resetRival(o,i,0));opponents[0].distance=3*trackLength-.6;
+  opponents[0].speed=56;keys.clear();updatePhysics(1/60);`);
+assert.equal(run('finishRank'),1);
+assert(run('opponents[0].finishTime')<run('time'));
+console.log(id,'PASS: acceleration, both steering directions, drift and release, Space nitro, brake, off-road, three-lap finish, lap timing and independent rival finish coasts.');
 }

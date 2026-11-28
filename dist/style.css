@@ -107,3 +107,16 @@ body.racing footer{justify-content:flex-end}.controls-legend{margin-right:auto}
   .track-picker a { min-height:42px; }
   .touch-controls button { width:clamp(38px,11vw,44px); }
 }
+
+@media (max-width:600px) { .track-picker a { padding-inline:clamp(7px,2.4vw,14px); } }
+.tools #language { font:700 12px/1 system-ui,sans-serif; white-space:nowrap; padding:0; }
+html:lang(zh-CN) h1 { font-size:clamp(54px,7vw,110px); line-height:1.04; }
+.track-specs b .weather { font:inherit; color:inherit; }
+@media (max-width:600px) { .tools { gap:5px; } }
+@media (max-height:500px) { html:lang(zh-CN) .intro h1 { font-size:clamp(36px,11dvh,54px); } }
+
+#how span[data-i18n] { color:inherit; margin:0; }
+@media(max-width:600px){
+  .track-picker { display:grid; grid-template-columns:1fr 1fr; width:max-content; }
+  .intro { max-height:calc(77% - 12px); overflow:auto; pointer-events:auto; }
+}
