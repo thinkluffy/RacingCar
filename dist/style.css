@@ -5,3 +5,9 @@
 @media(pointer:coarse) and (min-width:601px){.touch-controls:not(.hidden){display:flex}.racing footer{bottom:73px}.racing .controls-legend{display:none}.racing .track-card{bottom:195px}}@media(max-height:620px) and (min-width:601px){.intro{top:22%}h1{font-size:76px;margin:15px 0}.intro p{margin:14px 0;font-size:13px}.intro-meta{margin-top:16px}.track-card{bottom:90px;padding:14px;width:220px}#map{height:95px}header{padding-top:18px}footer{min-height:72px}.race-hud{top:85px}}
 
 @media(min-width:601px) and (max-width:900px){body:not(.racing) .track-card{width:170px;right:24px;bottom:105px;padding:13px}body:not(.racing) .track-specs{display:none}body:not(.racing) #map{height:90px}body:not(.racing) .track-name{font-size:12px}body:not(.racing) .track-index{display:none}}
+
+.drift-indicator{position:absolute;left:50%;top:32%;transform:translateX(-50%);font:700 32px 'Barlow Condensed',sans-serif;letter-spacing:5px;color:#ffbd78;z-index:3;text-shadow:0 2px 10px #0009;pointer-events:none}.drift-indicator span{display:block;font:12px sans-serif;letter-spacing:3px;text-align:center;margin-top:5px}
+@media(min-width:601px) and (max-width:1000px){body.racing .controls-legend{display:none}}
+@media(max-width:600px){.touch-controls{left:12px;right:12px}.touch-controls>div{gap:5px}.touch-controls button{width:44px;height:50px;font-size:14px}}
+
+body.racing footer{justify-content:flex-end}.controls-legend{margin-right:auto}
