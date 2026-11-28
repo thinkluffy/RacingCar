@@ -4,8 +4,10 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "python3 -m http.server 4173 --directory dist",
-    "check": "node --check dist/game.js",
-    "test": "node tests/physics.test.mjs"
+    "dev": "python3 -m http.server 4173 --directory src/game",
+    "build": "node src/build.mjs",
+    "build:sites": "node src/build.mjs --sites",
+    "check": "node --check src/game/game.js",
+    "test": "node src/tests/physics.test.mjs"
   }
 }

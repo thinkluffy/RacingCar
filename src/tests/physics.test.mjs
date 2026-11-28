@@ -1,14 +1,14 @@
-import {makePaceProfile,resetRival,driveRival} from '../dist/rival-ai.js';
-import {coastPoint} from '../dist/coast.js';
-import { t } from '../dist/i18n.js';
+import {makePaceProfile,resetRival,driveRival} from '../game/rival-ai.js';
+import {coastPoint} from '../game/coast.js';
+import { t } from '../game/i18n.js';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
-import {alpinePoint} from '../dist/alpine.js';
-import {grandPrixPoint} from '../dist/grand-prix.js';
-import * as THREE from '../dist/vendor/three.module.js';
+import {alpinePoint} from '../game/alpine.js';
+import {grandPrixPoint} from '../game/grand-prix.js';
+import * as THREE from '../game/vendor/three.module.js';
 // Exercise the actual game update functions without requiring a WebGL renderer.
-const source=readFileSync(new URL('../dist/game.js',import.meta.url),'utf8');
+const source=readFileSync(new URL('../game/game.js',import.meta.url),'utf8');
 const extract=(from,to)=>source.slice(source.indexOf(from),source.indexOf(to,source.indexOf(from)));
 for (const id of ['canyon','grand-prix','alpine','coast']) verifyCircuit(id);
 

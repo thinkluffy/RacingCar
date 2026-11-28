@@ -1,34 +1,29 @@
-# SUNSET CIRCUIT · 落日飞驰
+# Sunset Circuit · 落日赛道
 
-A browser-based 3D low-poly racing game. Built with Three.js and vanilla JavaScript; no build step or runtime CDN dependency for the game engine.
+一款基于 Three.js 的低多边形网页赛车游戏，包含峡谷、大奖赛、山地和海岸四条赛道。[在线试玩](https://www2.cyslabs.com/)
 
-## Run locally
+## 本地运行
+
+在仓库根目录执行 `npm run dev`，然后打开[本地游戏](http://localhost:4173/)。开发环境使用 Node.js、npm 和 Python 3，游戏依赖已随源码提供。
+
+## 项目目录
+
+| 路径 | 用途 |
+| --- | --- |
+| `src/game/` | 游戏代码、页面、音频和 Three.js |
+| `src/tests/` | 赛道、车辆物理和比赛流程测试 |
+| `src/build.mjs` | 静态资源构建脚本 |
+| `output/web/` | 构建生成的可部署网站 |
+| `doc/` | 驾驶说明和预览图 |
+
+## 验证和构建
 
 ```sh
-cd sunset-circuit
-npm run dev
+npm run check
+npm test
+npm run build
 ```
 
-Open http://localhost:4173. A local HTTP server is required for ES modules.
+将 `output/web/` 中的文件部署到 Nginx 的站点目录。原有 Sites 工作流使用 `npm run build:sites`，按托管配置生成 `dist/`。
 
-## Controls
-
-- W / Up: accelerate
-- S / Down: brake
-- A / D or Left / Right: steer
-- Shift + steering: drift with reduced grip, tire smoke and body yaw
-- Space + throttle: nitro boost (starts full and only recharges while drifting)
-- C: chase / cockpit camera
-- Esc: pause / resume
-- M: sound on / off
-- Touch controls are shown on phones and touch devices.
-
-Complete three laps against three AI cars. Off-road driving slows the car, collisions cost speed, and the best lap persists in local storage. Race pauses on tab switch or window blur. Sound is enabled by default and starts when the player begins a race.
-
-All meshes are procedural: cars, terrain, circuit, canyon, trees, lake and start gate. The game uses forgiving arcade steering constrained to the circuit. WebGL is required. Google Fonts is optional and has system-font fallbacks.
-
-## Validation
-
-`npm run check` validates JavaScript syntax. Browser QA covers rendering, race start/countdown, acceleration, braking, nitro, camera, pause/resume, restart and responsive controls.
-
-Three.js r170 is vendored in `dist/vendor/three.module.js` (MIT license, see `dist/vendor/LICENSE`).
+[驾驶说明](doc/game.md) · [游戏预览](doc/sunset-circuit-preview.jpg)
