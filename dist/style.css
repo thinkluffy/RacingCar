@@ -63,3 +63,47 @@ body.racing footer{justify-content:flex-end}.controls-legend{margin-right:auto}
 @keyframes results-reveal { from { opacity:0; } to { opacity:1; } }
 @keyframes results-card { from { transform:translateY(8px); } to { transform:translateY(0); } }
 @media(prefers-reduced-motion:reduce) { #finish .modal { animation:none; } }
+
+#game {
+  --safe-top:env(safe-area-inset-top,0px);
+  --safe-right:env(safe-area-inset-right,0px);
+  --safe-bottom:env(safe-area-inset-bottom,0px);
+  --safe-left:env(safe-area-inset-left,0px);
+  height:100vh; height:100dvh; min-height:0;
+}
+.safe-ui {
+  position:absolute; inset:var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+  pointer-events:none;
+}
+.safe-ui :is(a,button) { pointer-events:auto; }
+.modal-backdrop, #loadError {
+  padding:calc(16px + var(--safe-top)) calc(16px + var(--safe-right))
+          calc(16px + var(--safe-bottom)) calc(16px + var(--safe-left));
+}
+.modal { max-width:100%; max-height:100%; overflow-y:auto; overscroll-behavior:contain; }
+.track-picker {
+  display:inline-flex; padding:3px; margin:0 0 18px; border:1px solid #f6ecdd52;
+  border-radius:5px; background:#142b2acc;
+}
+.track-picker a {
+  display:grid; place-items:center; min-height:36px; padding:0 16px;
+  font-size:13px; font-weight:600; color:#e2e8db; text-decoration:none; border-radius:3px;
+}
+.track-picker a[aria-current] { color:#162d29; background:#fff0d8; }
+@media (max-height:700px) { .intro p { display:none; } }
+@media (max-height:500px) {
+  .intro { top:64px; bottom:8px; left:24px; max-width:calc(100% - 48px); overflow:auto; pointer-events:auto; }
+  .intro h1 { font-size:clamp(42px,13dvh,65px); margin:10px 0; }
+  .intro-meta,footer .edition,body:not(.racing) footer { display:none; }
+  .track-picker { margin-bottom:8px; }
+  .intro .primary { height:42px; }
+  .safe-ui header { padding:8px 18px; }
+  .safe-ui .race-hud { top:54px; }
+  .safe-ui .touch-controls { bottom:10px; }
+  body.racing footer { bottom:64px; padding-block:4px; min-height:0; }
+  body.racing .track-card { display:none; }
+}
+@media (max-width:600px) {
+  .track-picker a { min-height:42px; }
+  .touch-controls button { width:clamp(38px,11vw,44px); }
+}

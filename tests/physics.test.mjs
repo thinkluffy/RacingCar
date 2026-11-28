@@ -1,17 +1,22 @@
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
+import {grandPrixPoint} from '../dist/grand-prix.js';
 import * as THREE from '../dist/vendor/three.module.js';
 // Exercise the actual game update functions without requiring a WebGL renderer.
 const source=readFileSync(new URL('../dist/game.js',import.meta.url),'utf8');
 const extract=(from,to)=>source.slice(source.indexOf(from),source.indexOf(to,source.indexOf(from)));
+for (const isGrandPrix of [false,true]) verifyCircuit(isGrandPrix);
+
+function verifyCircuit(isGrandPrix) {
 const elements=new Map();
 const visible=new Map();
-const context=vm.createContext({THREE,Math,console,localStorage:{setItem(){}},$:id=>{if(!elements.has(id))elements.set(id,{style:{},textContent:'',innerHTML:'',focus(){}});return elements.get(id);},toast(){},show(id,on=true){visible.set(id,on)}});
+const context=vm.createContext({THREE,Math,console,isGrandPrix,grandPrixPoint,localStorage:{setItem(){}},$:id=>{if(!elements.has(id))elements.set(id,{style:{},textContent:'',innerHTML:'',focus(){}});return elements.get(id);},toast(){},show(id,on=true){visible.set(id,on)}});
 vm.runInContext(`
+const bestLapKey=isGrandPrix?"sunset-grand-prix-best":"sunset-circuit-best";
 const clamp=THREE.MathUtils.clamp, TAU=Math.PI*2, ROAD_HALF=9.5, TOTAL_LAPS=3;
 ${extract('function track(t)', 'function ribbon(')}
-const startDistance=trackLength*.02;
+${extract('const startDistance=', 'const startFrame=')}
 let speed=0,progress=-12,lateral=0,steer=0,drift=0,lateralVelocity=0,nitro=100,time=0,lap=1,lapStart=0,bestRace=Infinity,storedBest=0,finishRank=0,collisionCooldown=0,state='racing';
 const FINISH_COAST_SECONDS=2.4;let finishElapsed=0,finishSpeed=0,toastUntil=0;
 const keys=new Set();
@@ -60,4 +65,5 @@ assert.equal(visible.get('finishBanner'),false);
 for(const key of ['time','finishRank','bestRace']) assert.equal(run(key),atLine[key]);
 assert(run('bestRace')>0&&Number.isFinite(run('bestRace')),'Lap time recorded');assert(run('finishRank')>=1&&run('finishRank')<=4,'Valid ranking');
 run("state='racing';progress=trackLength*3+.3;opponents[0].finishTime=1;opponents[0].distance=trackLength*3+.01;opponents[1].distance=0;opponents[2].distance=0;opponents[1].finishTime=null;opponents[2].finishTime=null;finishRace()");assert.equal(run('finishRank'),2,'An already-finished rival stays ahead');
-console.log('PASS: acceleration, both steering directions, drift and release, Space nitro, brake, off-road, three-lap finish, lap timing and finished-rival ranking.');
+console.log(isGrandPrix?'Grand Prix':'Canyon Run','PASS: acceleration, both steering directions, drift and release, Space nitro, brake, off-road, three-lap finish, lap timing and finished-rival ranking.');
+}
