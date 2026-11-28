@@ -1,22 +1,22 @@
-# Sunset Circuit · 落日赛道
+# Sunset Circuit
 
-一款基于 Three.js 的低多边形网页赛车游戏，包含峡谷、大奖赛、山地和海岸四条赛道。[在线试玩](https://www2.cyslabs.com/)
+A low-poly browser racing game built with Three.js. Race through Canyon Run, Grand Prix, Alpine Pass, and Coral Coast. [Play online](https://www2.cyslabs.com/)
 
-## 本地运行
+## Run locally
 
-在仓库根目录执行 `npm run dev`，然后打开[本地游戏](http://localhost:4173/)。开发环境使用 Node.js、npm 和 Python 3，游戏依赖已随源码提供。
+Local development requires Node.js, npm, and Python 3. The game dependencies are bundled with the source. From the repository root, run `npm run dev`, then [open the local game](http://localhost:4173/).
 
-## 项目目录
+## Project layout
 
-| 路径 | 用途 |
+| Path | Contents |
 | --- | --- |
-| `src/game/` | 游戏代码、页面、音频和 Three.js |
-| `src/tests/` | 赛道、车辆物理和比赛流程测试 |
-| `src/build.mjs` | 静态资源构建脚本 |
-| `output/web/` | 构建生成的可部署网站 |
-| `doc/` | 驾驶说明和预览图 |
+| `src/game/` | Game code, HTML, styles, audio, and Three.js |
+| `src/tests/` | Tests for the circuits, vehicle physics, and race flow |
+| `src/build.mjs` | Build script for the static site |
+| `output/web/` | Built site, ready to deploy |
+| `doc/` | Driving guide and game preview |
 
-## 验证和构建
+## Check, test, and build
 
 ```sh
 npm run check
@@ -24,6 +24,6 @@ npm test
 npm run build
 ```
 
-将 `output/web/` 中的文件部署到 Nginx 的站点目录。原有 Sites 工作流使用 `npm run build:sites`，按托管配置生成 `dist/`。
+To deploy with Nginx, copy the contents of `output/web/` to the site's document root. For the Sites hosting workflow, run `npm run build:sites` to generate the configured `dist/` directory.
 
-[驾驶说明](doc/game.md) · [游戏预览](doc/sunset-circuit-preview.jpg)
+[Driving guide](doc/game.md) · [Game preview](doc/sunset-circuit-preview.jpg)
