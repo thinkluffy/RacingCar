@@ -1,6 +1,6 @@
 # Sunset Circuit
 
-A low-poly browser racing game built with Three.js. Race through Canyon Run, Grand Prix, Alpine Pass, and Coral Coast. [Play online](https://www2.cyslabs.com/)
+A low-poly browser racing game built with Three.js. Race five rivals through Canyon Run, Grand Prix, Alpine Pass, Coral Coast, and Paris Riverside. [Play online](https://www2.cyslabs.com/)
 
 ## Run locally
 
@@ -19,10 +19,13 @@ Local development requires Node.js, npm, and Python 3. The game dependencies are
 ## Check, test, and build
 
 ```sh
+npm ci
 npm run check
 npm test
 npm run build
 ```
+
+The production build bundles and obfuscates the game code and minifies the vendored Three.js module. The development server serves the original source files.
 
 To deploy with Nginx, copy the contents of `output/web/` to the site's document root. For the Sites hosting workflow, run `npm run build:sites` to generate the configured `dist/` directory.
 

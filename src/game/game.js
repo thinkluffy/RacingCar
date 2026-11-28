@@ -1,16 +1,18 @@
 import {createNitroBlur} from './nitro-blur.js';
+import {parisPoint,buildParis} from './paris.js';
 import {coastPoint,buildCoast} from './coast.js';
 import {makePaceProfile,resetRival,driveRival} from './rival-ai.js';
 import {initLanguage,onLanguageChange,t} from './i18n.js?v=2';
 import {alpinePoint,buildAlpineVenue} from './alpine.js';
-import {buildFerrari,buildPorsche,buildLamborghini} from './rivals.js';
+import {buildFerrari,buildPorsche,buildLamborghini,buildAstonMartin,buildAudi} from './rivals.js';
 import {grandPrixPoint,buildGrandPrixVenue} from './grand-prix.js?v=3';
-import {buildMcLaren} from './mclaren.js';
+import {buildMcLaren,createNitroJets} from './mclaren.js';
 import * as THREE from './vendor/three.module.js';
 
-import {createCockpit} from './cockpit.js?v=2';
+import {createCockpit} from './cockpit.js?v=4';
 import {createSkidmarks} from './skidmarks.js?v=3';
-import {createRaceAudio} from './race-audio.js?v=7';
+import {createEngineState} from './engine-state.js';
+import {createRaceAudio} from './race-audio.js?v=9';
 
 initLanguage();
 const $ = id => document.getElementById(id);
@@ -23,19 +25,20 @@ const courses = {
   canyon: {name:'Canyon Run',link:'canyonLink',index:'01',best:'sunset-circuit-best',temperature:'24°',intro:'Race the canyon at sunset.'},
   'grand-prix': {name:'Grand Prix',link:'grandPrixLink',index:'02',best:'sunset-grand-prix-best',temperature:'21°',intro:'Race past the grandstands and pit lane.'},
   coast: {name:'Coral Coast',link:'coastLink',index:'04',best:'sunset-coast-best',temperature:'27°',intro:'Follow the shoreline past the lighthouse.'},
+  paris: {name:'Paris Riverside',link:'parisLink',index:'05',best:'sunset-paris-best',temperature:'20°',intro:'Cross the Seine beneath the Eiffel Tower.'},
   alpine: {name:'Alpine Pass',link:'alpineLink',index:'03',best:'sunset-alpine-best',temperature:'8°',intro:'Climb the switchbacks and race down the valley.'}
 };
 function courseFromURL(url) {
   const id=url.searchParams.get('track');
   return Object.hasOwn(courses,id)?courses[id]:courses.canyon;
 }
-let course,isGrandPrix,isCoast,isAlpine,bestLapKey,gridStart;
+let course,isGrandPrix,isCoast,isAlpine,isParis,bestLapKey,gridStart;
 function renderCourseInfo() {
   const name=t(course.name);
   $('locationName').textContent=$('trackName').textContent=name.toUpperCase();
   $('introCopy').textContent=t(course.intro);
   $('world').setAttribute('aria-label',t('{course} race circuit',{course:name}));
-  $('trackIndex').textContent=course.index+' / 04';
+  $('trackIndex').textContent=course.index+' / '+String(Object.keys(courses).length).padStart(2,'0');
   $('condition').textContent=course.temperature;
   $('distance').innerHTML=`${(trackLength/1000).toFixed(2)} <span>${t('KM')}</span>`;
   renderBestLap();
@@ -69,7 +72,7 @@ const mats = {road:material(colors.road), stripe:material(0xffe5b6),red:material
 const venue=new THREE.Group();
 scene.add(venue);
 function box(w,h,d,mat,x=0,y=0,z=0,parent=venue){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m;}
-function track(t){if(isCoast)return coastPoint(t);if(isAlpine)return alpinePoint(t);if(isGrandPrix)return grandPrixPoint(t);const a=t*TAU;return new THREE.Vector3(190*Math.cos(a)+38*Math.cos(a*2+.45),.12,139*Math.sin(a)+23*Math.sin(a*3-.3));}
+function track(t){if(isParis)return parisPoint(t);if(isCoast)return coastPoint(t);if(isAlpine)return alpinePoint(t);if(isGrandPrix)return grandPrixPoint(t);const a=t*TAU;return new THREE.Vector3(190*Math.cos(a)+38*Math.cos(a*2+.45),.12,139*Math.sin(a)+23*Math.sin(a*3-.3));}
 function frame(t){const p=track(t);const tangent=track(t+.00015).sub(track(t-.00015)).normalize();const normal=new THREE.Vector3(tangent.z,0,-tangent.x).normalize();return {p,tangent,normal};}
 const samples=720, lengths=new Float64Array(samples+1);
 let trackLength,startDistance,startFrame,paceAt,shoulderWidth;
@@ -88,9 +91,11 @@ function measureCourse() {
 function tAtDistance(distance){const d=((distance%trackLength)+trackLength)%trackLength;let lo=0,hi=samples;while(lo+1<hi){const mid=(lo+hi)>>1;if(lengths[mid]<=d)lo=mid;else hi=mid;}return (lo+(d-lengths[lo])/(lengths[lo+1]-lengths[lo]))/samples;}
 function trackAt(distance,lateral=0){const f=frame(tAtDistance(distance));return {...f,p:f.p.addScaledVector(f.normal,lateral)};}
 function ribbon(inner,outer,mat,height=.15,start=0,end=1,segments=samples){const pos=[],uv=[],indices=[];for(let i=0;i<=segments;i++){let t=start+(end-start)*i/segments;const f=frame(t);for(const offset of [inner,outer]){const v=f.p.clone().addScaledVector(f.normal,offset);pos.push(v.x,v.y-.12+height,v.z);uv.push(i/segments,offset===inner?0:1);}if(i<segments){const n=i*2;indices.push(n,n+2,n+1,n+1,n+2,n+3);}}const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geo.setIndex(indices);geo.computeVertexNormals();const mesh=new THREE.Mesh(geo,mat);mesh.receiveShadow=true;venue.add(mesh);return mesh;}
+let animateCoast;
 const startLights=[];
 const sharedMaterials=new Set(Object.values(mats));
 function clearVenue() {
+  animateCoast=null;
   const geometry=new Set(),materials=new Set(),textures=new Set();
   venue.traverse(part=>{
     if(part.geometry) geometry.add(part.geometry);
@@ -123,11 +128,16 @@ function buildVenue() {
   for(let i=0;i<240;i++){const s=i/240,e=(i+1)/240;for(const side of [-1,1])ribbon(Math.min(side*9.5,side*10.4),Math.max(side*9.5,side*10.4),i%2?mats.stripe:mats.red,.19,s,e,3);}
   if(!isGrandPrix)for(let i=0;i<110;i++)ribbon(-.11,.11,mats.stripe,.18,i/110,(i+.43)/110,3);
   ribbon(-9.15,-8.95,mats.stripe,.18);ribbon(8.95,9.15,mats.stripe,.18);
-  if(isCoast) {
+  if(isParis) {
+    sky.material.uniforms.top.value.set(0x82a2be); sky.material.uniforms.bottom.value.set(0xf5d7c2);
+    scene.fog.color.setHex(0xe1cfc4); scene.fog.density=.0018;
+    mats.road.color.setHex(0x4f5056);
+    buildParis(venue);
+  } else if(isCoast) {
     scene.fog.color.setHex(0xc0e2df);scene.fog.density=.0011;
     sky.material.uniforms.top.value.set(0x5aafda);sky.material.uniforms.bottom.value.set(0xc5ebe6);
     hemi.color.setHex(0xfff5d9);sunLight.color.setHex(0xffefcd);
-    buildCoast(venue);
+    animateCoast=buildCoast(venue);
   } else if(isAlpine) {
     scene.fog.color.setHex(0xbacbdb); scene.fog.density=.00155;
     sky.material.uniforms.top.value.set(0x457899); sky.material.uniforms.bottom.value.set(0xc9d8e0);
@@ -223,13 +233,11 @@ function settleCar(vehicle,frame,lane,heading,bodyRoll) {
   vehicle.userData.body.rotation.z=bodyRoll;
 }
 function makeCar(color,buildBody) {
-  const player=buildBody===buildMcLaren;
   const root=new THREE.Group();
   const g=new THREE.Group();
   root.add(g);
   const paint=material(color,{metalness:.16,roughness:.5});
   buildBody(g,{paint,glass:mats.glass,carbon:mats.black,headlight:mats.light});
-  const flame=new THREE.Group();for(const x of (player?[-.62,.62]:[-.8,.8])){const mesh=new THREE.Mesh(new THREE.ConeGeometry(.22,2,5),new THREE.MeshBasicMaterial({color:0x8ce9fc}));mesh.rotation.x=-Math.PI/2;mesh.position.set(x,player?.85:.64,player?-3.78:-3.15);flame.add(mesh);}flame.visible=false;g.add(flame);root.userData.flame=flame;
   root.userData.body=g;
   root.userData.wheels=[];
   for(const x of [-1.38,1.38]) {
@@ -251,8 +259,12 @@ function makeCar(color,buildBody) {
   return root;
 }
 const car=makeCar(0xff7600,buildMcLaren);
+const animateJets=createNitroJets(car.userData.body);
+const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
+let boostStrength=0;
 const opponents=[makeCar(0xc51a26,buildFerrari),makeCar(0xc7d6db,buildPorsche),
-  makeCar(0x88c817,buildLamborghini)].map(car=>({car}));
+  makeCar(0x88c817,buildLamborghini),makeCar(0x00695c,buildAstonMartin),makeCar(0x2879cf,buildAudi)].map(car=>({car}));
+const fieldSize=String(opponents.length+1).padStart(2,'0');
 const FINISH_COAST_SECONDS = 2.4;
 let finishElapsed = 0;
 let finishSpeed = 0;
@@ -260,6 +272,7 @@ let state='menu',speed=0,progress=0,lateral=2.4,steer=0,drift=0,lateralVelocity=
 const renderCockpit = createCockpit($('cockpit'));
 const skidmarks = createSkidmarks(scene);
 const raceAudio = createRaceAudio();
+const updateEngine=createEngineState();
 let countdownBeat = null;
 let goUntil = 0;
 
@@ -308,9 +321,9 @@ function formatTime(t){const m=Math.floor(t/60),s=Math.floor(t%60),ms=Math.floor
 function show(id,on=true){$(id).classList.toggle('hidden',!on);}
 let lastToast;
 function toast(msg,values){lastToast=[msg,values];$('toast').textContent=t(msg,values);$('toast').style.opacity='1';toastUntil=performance.now()+2200;}
-function resetRace(){show('finishBanner',false);finishElapsed=0;skidmarks.reset();countdownBeat=null;goUntil=0;raceAudio.stopCue();speed=0;progress=gridStart;lateral=2.4;steer=0;drift=0;lateralVelocity=0;car.userData.flame.visible=false;nitro=100;time=0;lap=1;lapStart=0;bestRace=Infinity;finishRank=0;collisionCooldown=0;keys.clear();opponents.forEach((o,i)=>resetRival(o,i,(isGrandPrix?-24:8)+i*8));}
+function resetRace(){show('finishBanner',false);finishElapsed=0;skidmarks.reset();countdownBeat=null;goUntil=0;raceAudio.stopCue();speed=0;progress=gridStart;lateral=2.4;steer=0;drift=0;lateralVelocity=0;car.userData.boosting=false;nitro=100;time=0;lap=1;lapStart=0;bestRace=Infinity;finishRank=0;collisionCooldown=0;keys.clear();opponents.forEach((o,i)=>resetRival(o,i,(isGrandPrix?gridStart+8:8)+i*8));}
 function startRace(){resetRace();state='countdown';syncMenuMusic();syncPauseLabel();countTime=3;document.body.classList.add('racing');show('intro',false);show('edition',false);show('raceHud');show('speedometer');show('touchControls');show('finish',false);show('pauseModal',false);show('help',false);if(soundOn)raceAudio.start();toast('Get ready for three laps');}
-function pauseRace(){if(state==='racing'||state==='countdown'){stateBeforePause=state;state='paused';syncMenuMusic();raceAudio.stopCue();raceAudio.update(false,0,0);keys.clear();show('pauseModal');syncPauseLabel();$('resume').focus({preventScroll:true});}else if(state==='paused')resumeRace();}
+function pauseRace(){if(state==='racing'||state==='countdown'){stateBeforePause=state;state='paused';syncMenuMusic();raceAudio.stopCue();raceAudio.update(false,0,0,false,updateEngine(speed,false,false,false,0));keys.clear();show('pauseModal');syncPauseLabel();$('resume').focus({preventScroll:true});}else if(state==='paused')resumeRace();}
 let stateBeforePause='racing';function resumeRace(){if(state!=='paused')return;state=stateBeforePause;show('pauseModal',false);syncPauseLabel();}
 function home() {
   const returning=state!=='menu';
@@ -337,7 +350,7 @@ function finishRace(crossingTime=time) {
   finishElapsed = 0;
   finishSpeed = speed;
   keys.clear();
-  car.userData.flame.visible = false;
+  car.userData.boosting = false;
   toastUntil = 0;
   show('touchControls', false);
   show('finishBanner');
@@ -346,7 +359,7 @@ function finishRace(crossingTime=time) {
 
 function renderResults() {
   $('finishTitle').textContent = t(finishRank === 1 ? 'You won!' : 'Race complete');
-  $('resultPosition').innerHTML = '0' + finishRank + ' <span>/ 04</span>';
+  $('resultPosition').innerHTML = '0' + finishRank + ' <span>/ '+fieldSize+'</span>';
   $('resultTime').textContent = t('Race time') + '  ' + formatTime(time);
   $('resultBest').textContent = t('Best lap') + '  ' + formatTime(bestRace);
 }
@@ -398,6 +411,23 @@ $('start').onclick=startRace;$('again').onclick=startRace;$('restart').onclick=s
 const gameScreen = $('game');
 const fullscreenButton = $('fullscreen');
 const fullscreenElement = () => document.fullscreenElement || document.webkitFullscreenElement;
+let cursorIdleTimer;
+
+function showMovingCursor(event) {
+  if (event.pointerType !== 'mouse' || fullscreenElement() !== gameScreen) return;
+  gameScreen.classList.remove('cursor-hidden');
+  clearTimeout(cursorIdleTimer);
+  cursorIdleTimer = setTimeout(() => {
+    if (fullscreenElement() === gameScreen) gameScreen.classList.add('cursor-hidden');
+  }, 1500);
+}
+gameScreen.addEventListener('pointermove', showMovingCursor);
+
+function onFullscreenChange() {
+  clearTimeout(cursorIdleTimer);
+  gameScreen.classList.toggle('cursor-hidden', fullscreenElement() === gameScreen);
+  syncFullscreenButton();
+}
 
 function syncFullscreenButton() {
   const active = fullscreenElement() === gameScreen;
@@ -430,8 +460,8 @@ fullscreenButton.addEventListener('click', event => {
   if(event.detail > 0) fullscreenButton.blur();
   toggleFullscreen();
 });
-document.addEventListener('fullscreenchange', syncFullscreenButton);
-document.addEventListener('webkitfullscreenchange', syncFullscreenButton);
+document.addEventListener('fullscreenchange', onFullscreenChange);
+document.addEventListener('webkitfullscreenchange', onFullscreenChange);
 onLanguageChange(()=>{
   syncFullscreenButton();syncPauseLabel();syncSoundLabel();
   $('camera').title=t('Switch camera')+' (C)';
@@ -482,7 +512,7 @@ const previousProgress=progress;
 progress+=speed*dt;
 if(boosting) nitro=Math.max(0,nitro-24*dt);
 else if(drifting && Math.abs(drift)>.15) nitro=Math.min(100,nitro+10*dt);
-car.userData.flame.visible=boosting;car.userData.flame.scale.z=.75+Math.random()*.5;
+car.userData.boosting=boosting;
 updateOpponents(dt,time);
 const newLap=Math.max(1,Math.floor(progress/trackLength)+1);
 if(newLap>lap){const lapTime=time-lapStart;bestRace=Math.min(bestRace,lapTime);lapStart=time;if(!storedBest||lapTime<storedBest){storedBest=lapTime;try{localStorage.setItem(bestLapKey,String(storedBest));}catch{}renderBestLap();}lap=newLap;if(lap>TOTAL_LAPS){finishRace(time-dt*(progress-TOTAL_LAPS*trackLength)/(progress-previousProgress));}else toast('Lap {lap} of {total} · Last lap {time}',{lap,total:TOTAL_LAPS,time:formatTime(lapTime)});}
@@ -490,6 +520,7 @@ if(offroad&&speed>30)$('speed').style.color='#ffb87b';else $('speed').style.colo
 }
 const cameraTarget=new THREE.Vector3(),lookTarget=new THREE.Vector3();let cameraInitialized=false;
 function updateScene(dt,now){
+if(animateCoast && state!=='paused') animateCoast(dt);
 if(isGrandPrix) {
   const counting=state==='countdown'||(state==='paused'&&stateBeforePause==='countdown');
   const lit=counting ? Math.min(5,1+Math.floor((3-countTime)*2)) : 0;
@@ -507,19 +538,24 @@ if(state==='menu'){cameraTarget.copy(f.p).addScaledVector(f.tangent,-25).addScal
 else if(cockpitView){cameraTarget.copy(f.p).addScaledVector(f.tangent,-.25);cameraTarget.y+=1.60;lookTarget.copy(f.p).addScaledVector(f.tangent,55).addScaledVector(f.normal,(steer*.12+drift*.48)*30);lookTarget.y+=1.60;car.visible=false;}
 else{cameraTarget.copy(f.p).addScaledVector(f.tangent,-12.5-speed*.05);cameraTarget.y+=6.18+speed*.025;lookTarget.copy(f.p).addScaledVector(f.tangent,18+speed*.18);lookTarget.y+=1.38;car.visible=true;}
 const factor=cameraInitialized?1-Math.exp(-dt*(state==='menu'?2:7)):1;camera.position.lerp(cameraTarget,factor);camera.lookAt(lookTarget);cameraInitialized=true;
-const targetFov=state==='racing'&&car.userData.flame.visible?66:56;camera.fov=THREE.MathUtils.damp(camera.fov,targetFov,3,dt);camera.updateProjectionMatrix();
+const boosting=state==='racing' && car.userData.boosting;
+boostStrength=state==='racing' ? THREE.MathUtils.damp(boostStrength,boosting?1:0,boosting?13:9,dt) : 0;
+animateJets(cockpitView?0:boostStrength,speed,reducedMotion.matches?0:time);
+camera.fov=56+(reducedMotion.matches?0:boostStrength*(cockpitView?12:15));
+camera.updateProjectionMatrix();
 sunLight.position.copy(f.p).add(new THREE.Vector3(-110,200,-120));sunLight.target.position.copy(f.p);
-$('speed').textContent=String(Math.round(speed*3.6)).padStart(3,'0');$('gear').textContent=speed<1?'N':Math.min(6,1+Math.floor(speed/13));$('nitroFill').style.width=`${nitro}%`;$('nitroLabel').textContent=`${Math.round(nitro)}%`;$('timer').textContent=formatTime(time);$('lap').innerHTML=`0${Math.min(TOTAL_LAPS,lap)}<span>/ 03</span>`;const rank=finishRank||1+opponents.filter(o=>o.finishTime!==null&&o.finishTime!==undefined||o.distance>progress).length;$('position').innerHTML=`0${rank}<span>/ 04</span>`;
+const driving=state==='racing' || state==='finishing';
+const engineState=updateEngine(speed,state==='racing' && pressed('KeyW','ArrowUp'),boosting,driving,dt);
+$('speed').textContent=String(Math.round(speed*3.6)).padStart(3,'0');$('gear').textContent=engineState.gear;$('nitroFill').style.width=`${nitro}%`;$('nitroLabel').textContent=`${Math.round(nitro)}%`;$('timer').textContent=formatTime(time);$('lap').innerHTML=`0${Math.min(TOTAL_LAPS,lap)}<span>/ 03</span>`;const rank=finishRank||1+opponents.filter(o=>o.finishTime!==null&&o.finishTime!==undefined||o.distance>progress).length;$('position').innerHTML=`0${rank}<span>/ ${fieldSize}</span>`;
 const sliding=state==='racing' && speed>12 && Math.abs(lateral)<ROAD_HALF-1.6 &&
   pressed('ShiftLeft','ShiftRight') && Math.abs(drift)>.15;
 skidmarks.update(car,sliding,time,!cockpitView);
-raceAudio.update((state==='racing' || state==='finishing') && soundOn,speed,sliding?Math.abs(drift):0,
-  state==='racing' && pressed('KeyW','ArrowUp'),car.userData.flame.visible);
-show('driftIndicator',state==='racing'&&Math.abs(drift)>.2);renderCockpit(cockpitView, Math.round(speed*3.6), $('gear').textContent,nitro,steer*.65+drift*.25);updateDriftSmoke(dt);
+raceAudio.update(driving && soundOn,speed,sliding?Math.abs(drift):0,boosting,engineState);
+show('driftIndicator',state==='racing'&&Math.abs(drift)>.2);renderCockpit(cockpitView, Math.round(speed*3.6),engineState,nitro,steer*.65+drift*.25);updateDriftSmoke(dt);
 if(now>toastUntil)$('toast').style.opacity='0';
 drawMap();
 renderer.render(scene,camera);
-applyNitroBlur(state==='racing',car.userData.flame.visible,speed,cockpitView,dt);
+applyNitroBlur(reducedMotion.matches?0:boostStrength,speed,cockpitView,time);
 }
 function selectCourse(next) {
   if(course!==next) {
@@ -528,8 +564,9 @@ function selectCourse(next) {
     course=next;
     isGrandPrix=course===courses['grand-prix'];
     isCoast=course===courses.coast;
+    isParis=course===courses.paris;
     isAlpine=course===courses.alpine;
-    gridStart=isGrandPrix?-32:-12;
+    gridStart=isGrandPrix?-8*(opponents.length+1):-12;
     bestLapKey=course.best;
     storedBest=0;
     try { storedBest=Number(localStorage.getItem(bestLapKey))||0; } catch {}

@@ -9,5 +9,9 @@
     "build:sites": "node src/build.mjs --sites",
     "check": "node --check src/game/game.js",
     "test": "node src/tests/physics.test.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "javascript-obfuscator": "4.2.2"
   }
 }

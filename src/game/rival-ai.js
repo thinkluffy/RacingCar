@@ -17,8 +17,8 @@ export function makePaceProfile(length,start,trackAt) {
   };
 }
 
-const gridLanes=[-4.5,3.5,-2];
-const paceFactors=[1.005,.985,1.025];
+const gridLanes=[-4.5,3.5,-2,4.6,-4];
+const paceFactors=[1.005,.985,1.025,.997,1.015];
 export function resetRival(car,index,gridDistance) {
   Object.assign(car,{distance:gridDistance,lane:gridLanes[index],targetLane:gridLanes[index],
     speed:0,pace:paceFactors[index],finishTime:null});

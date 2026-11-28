@@ -1,3 +1,4 @@
+import {maxEngineRPM} from './engine-state.js';
 import {createMenuMusic} from './menu-music.js?v=2';
 
 // One four-stroke cycle spans two crank revolutions. Eight firing pulses with
@@ -14,12 +15,12 @@ function exhaustWave(context,pulses) {
   }
   return context.createPeriodicWave(real,imag);
 }
-const gearLimits=[13,26,39,52,65,82];
+
 // Keep all sources behind one mute control and retry suspended playback on user input.
 export function createRaceAudio() {
   let context, master, engine, engineGain, rubberGain, scrubFilter, cue;
   let exhaustFilter, firingGain, bank, bankGain, intakeFilter, intakeGain;
-  let previousGear=0, shiftUntil=0;
+  let jetGain, jetActive=false;
   let setMenuPlaying;
   function start() {
     if (!context) {
@@ -74,6 +75,15 @@ export function createRaceAudio() {
       intakeFilter=context.createBiquadFilter(); intakeFilter.type='bandpass';intakeFilter.Q.value=.75;
       intakeGain=context.createGain();intakeGain.gain.value=0;
       scrape.connect(intakeFilter).connect(intakeGain).connect(drivingMix);
+
+      const jet=context.createBufferSource();
+      jet.buffer=noise;
+      jet.loop=true;
+      const nozzle=context.createBiquadFilter();
+      nozzle.type='bandpass'; nozzle.frequency.value=2300; nozzle.Q.value=.55;
+      jetGain=context.createGain(); jetGain.gain.value=0;
+      jet.connect(nozzle).connect(jetGain).connect(drivingMix);
+      jet.start(0,.71);
     }
     if(context.state!=='running') context.resume().catch(()=>{});
   }
@@ -96,23 +106,26 @@ export function createRaceAudio() {
       tone.onended=()=>{tone.disconnect();volume.disconnect();if(cue===tone)cue=null;};
       tone.start(now);tone.stop(end);
     },
-    update(racing,speed,slip,throttle=false,boost=false) {
+    update(racing,speed,slip,boost,engineState) {
       if(!context) return;
       const now=context.currentTime;
-      const gear=Math.min(5,Math.floor(speed/13));
-      if(racing && gear>previousGear) shiftUntil=now+.11;
-      previousGear=racing?gear:0;
-      if(!racing)shiftUntil=0;
-      const shifting=now<shiftUntil;
-      const load=shifting?.10:throttle?(boost?1:.85):.12;
-      // Ease into the deeper exhaust mix as road speed builds through the upper gears.
-      const blend=Math.max(0,Math.min(1,(speed-33)/26));
-      const highSpeed=blend*blend*(3-2*blend);
-      const rpm=Math.max(1050+load*400,Math.min(8300,(7900-750*highSpeed)*speed/gearLimits[gear]));
-      const revs=rpm/8300;
-      const cycleHz=rpm/120, response=shifting?.035:.065;
-      engine.frequency.setTargetAtTime(cycleHz,now,response);
-      bank.frequency.setTargetAtTime(cycleHz,now,response);
+      const spraying=racing && boost;
+      if(spraying!==jetActive) {
+        jetActive=spraying;
+        const gain=jetGain.gain;
+        gain.cancelScheduledValues(now);
+        if(spraying) {
+          gain.setTargetAtTime(.24,now,.014);
+          gain.setTargetAtTime(.15,now+.075,.09);
+        } else {
+          gain.setTargetAtTime(0,now,.032);
+        }
+      }
+      const {rpm,load,highSpeed}=engineState;
+      const revs=rpm/maxEngineRPM;
+      const cycleHz=rpm/120;
+      engine.frequency.setTargetAtTime(cycleHz,now,.005);
+      bank.frequency.setTargetAtTime(cycleHz,now,.005);
       firingGain.gain.setTargetAtTime(1-.45*highSpeed,now,.07);
       bankGain.gain.setTargetAtTime(highSpeed*(.94+.34*load),now,.07);
       const cutoff=(350+revs*800+load*1850)*(1-.60*highSpeed);

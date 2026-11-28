@@ -73,3 +73,30 @@ export function buildLamborghini(g,{paint,glass,carbon,headlight}) {
   }
   for(let i=0;i<4;i++)bar(g,carbon,0,1.34+i*.067,-1.75+i*.22,1.43,.07,.14);
 }
+
+export function buildAstonMartin(g,{paint,glass,carbon,headlight}) {
+  g.name='Aston Martin';
+  shell(g,[[-2.58,1.22,1.10],[-1.85,1.51,1.37],[-.65,1.39,1.16],[.6,1.40,1.22],[1.72,1.50,1.21],[2.68,1.21,.86]],paint,.47);
+  shell(g,[[-2.03,.83,1.30],[-1.12,.99,1.84],[-.39,1.02,1.88],[.61,.89,1.25]],glass,1.14);
+  shell(g,[[-1.12,.72,1.84],[-.79,.78,1.91],[-.40,.72,1.88]],paint,1.80);
+  bar(g,carbon,0,.70,2.64,1.87,.34,.10);
+  for(const side of [-1,1]) {
+    bar(g,headlight,side*1.07,.95,2.40,.48,.085,.32,side*.15);
+    bar(g,redLamp,side*.85,1.03,-2.58,.76,.075,.09,-side*.12);
+    bar(g,carbon,side*1.41,.94,.66,.10,.14,.51);
+  }
+}
+
+export function buildAudi(g,{paint,glass,carbon,headlight}) {
+  g.name='Audi R8';
+  shell(g,[[-2.57,1.40,1.14],[-1.64,1.53,1.35],[-.76,1.45,1.16],[.63,1.42,1.09],[1.64,1.49,1.17],[2.51,1.33,.87]],paint,.46);
+  shell(g,[[-1.84,.89,1.29],[-.95,1.02,1.75],[.12,1.07,1.81],[1.22,.92,1.13]],glass,1.07);
+  bar(g,paint,0,1.79,-.37,1.48,.09,1.03);
+  for(const side of [-1,1]) {
+    bar(g,carbon,side*1.42,1.02,-.82,.15,.57,.72);
+    bar(g,redLamp,side*.91,1.02,-2.58,.70,.10,.10);
+    bar(g,headlight,side*.96,.95,2.46,.56,.09,.14);
+    bar(g,carbon,side*.99,.69,-2.55,.70,.23,.13);
+  }
+  bar(g,carbon,0,.69,2.50,1.45,.34,.13);
+}

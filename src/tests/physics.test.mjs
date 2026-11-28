@@ -1,4 +1,5 @@
 import {makePaceProfile,resetRival,driveRival} from '../game/rival-ai.js';
+import {parisPoint} from '../game/paris.js';
 import {coastPoint} from '../game/coast.js';
 import { t } from '../game/i18n.js';
 import { readFileSync } from 'node:fs';
@@ -10,23 +11,24 @@ import * as THREE from '../game/vendor/three.module.js';
 // Exercise the actual game update functions without requiring a WebGL renderer.
 const source=readFileSync(new URL('../game/game.js',import.meta.url),'utf8');
 const extract=(from,to)=>source.slice(source.indexOf(from),source.indexOf(to,source.indexOf(from)));
-for (const id of ['canyon','grand-prix','alpine','coast']) verifyCircuit(id);
+for (const id of ['canyon','grand-prix','alpine','coast','paris']) verifyCircuit(id);
 
 function verifyCircuit(id) {
 const isCoast=id==='coast',isGrandPrix=id==='grand-prix',isAlpine=id==='alpine';
 const elements=new Map();
 const visible=new Map();
-const context=vm.createContext({THREE,Math,console,t,isCoast,coastPoint,makePaceProfile,resetRival,driveRival,renderBestLap(){},isAlpine,alpinePoint,isGrandPrix,grandPrixPoint,localStorage:{setItem(){}},$:id=>{if(!elements.has(id))elements.set(id,{style:{},textContent:'',innerHTML:'',focus(){}});return elements.get(id);},toast(){},show(id,on=true){visible.set(id,on)}});
+const context=vm.createContext({THREE,Math,console,t,isParis:id==='paris',parisPoint,isCoast,coastPoint,makePaceProfile,resetRival,driveRival,renderBestLap(){},isAlpine,alpinePoint,isGrandPrix,grandPrixPoint,localStorage:{setItem(){}},$:id=>{if(!elements.has(id))elements.set(id,{style:{},textContent:'',innerHTML:'',focus(){}});return elements.get(id);},toast(){},show(id,on=true){visible.set(id,on)}});
 vm.runInContext(`
 const bestLapKey=isGrandPrix?"sunset-grand-prix-best":"sunset-circuit-best";
 const clamp=THREE.MathUtils.clamp, TAU=Math.PI*2, ROAD_HALF=9.5, TOTAL_LAPS=3;
 ${extract('function track(t)', 'function ribbon(')}
 measureCourse();
 let speed=0,progress=-12,lateral=0,steer=0,drift=0,lateralVelocity=0,nitro=100,time=0,lap=1,lapStart=0,bestRace=Infinity,storedBest=0,finishRank=0,collisionCooldown=0,state='racing';
+const fieldSize='06';
 const FINISH_COAST_SECONDS=2.4;let finishElapsed=0,finishSpeed=0,toastUntil=0;
 const keys=new Set();
-const car={userData:{flame:{visible:false,scale:{z:1}}}};
-const opponents=[{},{},{}];opponents.forEach((o,i)=>resetRival(o,i,(isGrandPrix?-24:8)+i*8));
+const car={userData:{boosting:false}};
+const opponents=Array.from({length:5},()=>({}));opponents.forEach((o,i)=>resetRival(o,i,(isGrandPrix?-40:8)+i*8));
 const pressed=(...codes)=>codes.some(c=>keys.has(c));
 ${extract('function formatTime(t)', 'function show(')}
 ${extract('function finishRace(', "$('start').onclick")}
@@ -35,8 +37,8 @@ ${extract('function updatePhysics(dt)', 'const cameraTarget=')}
 const run=s=>vm.runInContext(s,context);
 // Compare the full field against the previous constant-pace drivers over the same three laps.
 const timings=run(`(()=>{
-  const field=[{},{},{}],legacy=[{},{},{}],base=[43.2,44.8,46.1];
-  field.forEach((o,i)=>resetRival(o,i,(isGrandPrix?-24:8)+i*8));
+  const field=Array.from({length:5},()=>({})),legacy=[{},{},{}],base=[43.2,44.8,46.1];
+  field.forEach((o,i)=>resetRival(o,i,(isGrandPrix?-40:8)+i*8));
   legacy.forEach((o,i)=>o.distance=field[i].distance);
   const parked={distance:-1000,lane:0,speed:0},dt=1/60,end=3*trackLength;
   for(let tick=1;tick<18000;tick++){
@@ -45,10 +47,12 @@ const timings=run(`(()=>{
     legacy.forEach((o,i)=>{if(o.finishTime!=null)return;o.distance+=base[i]*(1+.045*Math.sin(clock*.6+i))*dt;if(o.distance>=end)o.finishTime=clock;});
     if(legacy.every(o=>o.finishTime)&&field.every(o=>o.finishTime))break;
   }
-  return field.map((o,i)=>[legacy[i].finishTime,o.finishTime]);
+  return field.map((o,i)=>[legacy[i]?.finishTime??null,o.finishTime]);
 })()`);
-console.log(id,'three-lap rival times (before / after)',timings.map(pair=>pair.map(n=>n.toFixed(1)).join('/')).join(', '));
-for(const [oldTime,newTime] of timings)assert(newTime>0 && newTime<oldTime*.98,'Each rival finishes faster than its previous pace');
+console.log(id,'three-lap rival times (before / after)',timings.map(pair=>pair.filter(n=>n!=null).map(n=>n.toFixed(1)).join('/')).join(', '));
+for(const [oldTime,newTime] of timings)assert(newTime>0 && (oldTime===null || newTime<oldTime*.98),'All five rivals finish and the original three retain their pace');
+// Keep traffic out of the control checks so contact cannot mask the boost gain.
+run('opponents.forEach(o=>o.distance+=trackLength/2)');
 run("keys.add('KeyW'); for(let i=0;i<120;i++)updatePhysics(1/60)");assert(run('speed')>20,'Throttle accelerates');
 const baseline=run('lateral');
 run("keys.clear();keys.add('ArrowRight');for(let i=0;i<20;i++)updatePhysics(1/60)");assert(run('lateral')<baseline,'Right input moves toward screen-right (negative track normal)');
@@ -56,9 +60,14 @@ const afterRight=run('lateral');
 run("keys.clear();keys.add('ArrowLeft');for(let i=0;i<40;i++)updatePhysics(1/60)");assert(run('lateral')>afterRight,'Left input moves toward screen-left');
 const preBoostSpeed=run('speed');
 run("lateral=0;keys.clear();keys.add('KeyW');keys.add('Space');for(let i=0;i<90;i++)updatePhysics(1/60)");assert(run('nitro')<70,'Boost consumes nitro');assert(isAlpine ? run('speed')>preBoostSpeed+23 : run('speed')>55,'Boost increases speed');
+assert.equal(run('car.userData.boosting'),true,'Spray starts with active nitro');
 const afterBoost=run('nitro');
 run("keys.clear();keys.add('KeyS');for(let i=0;i<180;i++)updatePhysics(1/60)");assert.equal(run('speed'),0,'Braking stops car');assert.equal(run('nitro'),afterBoost,'Braking does not charge nitro');
 run("speed=59;lateral=14;keys.clear();keys.add('KeyW');for(let i=0;i<60;i++)updatePhysics(1/60)");assert(run('speed')<40,'Off-road slows car');
+
+assert.equal(run('car.userData.boosting'),false,'Spray stops after boost is released');
+run("speed=40;nitro=0;keys.clear();keys.add('KeyW');keys.add('Space');updatePhysics(1/60)");
+assert.equal(run('car.userData.boosting'),false,'An empty tank cannot produce a jet');
 
 // Drift is distinct from nitro and releases back to normal grip.
 run("speed=38;lateral=0;steer=0;drift=0;lateralVelocity=0;nitro=50;progress=isCoast?0:300;keys.clear();keys.add('ShiftLeft');keys.add('ArrowRight');for(let i=0;i<20;i++)updatePhysics(1/60)");
@@ -85,8 +94,10 @@ assert.equal(run('state'),'finished');
 assert.equal(visible.get('finish'),true);
 assert.equal(visible.get('finishBanner'),false);
 for(const key of ['time','finishRank','bestRace']) assert.equal(run(key),atLine[key]);
-assert(run('bestRace')>0&&Number.isFinite(run('bestRace')),'Lap time recorded');assert(run('finishRank')>=1&&run('finishRank')<=4,'Valid ranking');
-run("state='racing';progress=trackLength*3+.3;opponents[0].finishTime=1;opponents[0].distance=trackLength*3+.01;opponents[1].distance=0;opponents[2].distance=0;opponents[1].finishTime=null;opponents[2].finishTime=null;finishRace()");assert.equal(run('finishRank'),2,'An already-finished rival stays ahead');
+assert(run('bestRace')>0&&Number.isFinite(run('bestRace')),'Lap time recorded');assert(run('finishRank')>=1&&run('finishRank')<=6,'Valid ranking');
+run("state='racing';progress=trackLength*3+.3;opponents[0].finishTime=1;opponents[0].distance=trackLength*3+.01;opponents.slice(1).forEach(o=>{o.distance=0;o.finishTime=null;});finishRace()");assert.equal(run('finishRank'),2,'An already-finished rival stays ahead');
+run("opponents.forEach(o=>o.finishTime=time-1);finishRace()");
+assert.equal(run('finishRank'),6,'All five rivals can finish ahead of the player');
 // A rival crossing before the player must brake independently, including across substeps.
 run(`opponents.forEach((o,i)=>resetRival(o,i,0));time=80;progress=0;
   opponents[0].distance=3*trackLength-.4;opponents[0].speed=55;updatePhysics(1/60);`);

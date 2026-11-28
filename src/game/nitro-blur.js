@@ -2,13 +2,12 @@ import * as THREE from './vendor/three.module.js';
 
 export function createNitroBlur(renderer) {
   const size=new THREE.Vector2();
-  let frame, strength=0;
-  const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
+  let frame;
   const pass=new THREE.Scene();
   const camera=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
   const material=new THREE.ShaderMaterial({
     depthTest:false,depthWrite:false,toneMapped:false,
-    uniforms:{frame:{value:null},stretch:{value:0},horizon:{value:.5}},
+    uniforms:{frame:{value:null},stretch:{value:0},horizon:{value:.5},clock:{value:0},aspect:{value:1}},
     vertexShader:`
       varying vec2 screenUV;
       void main() {
@@ -17,7 +16,7 @@ export function createNitroBlur(renderer) {
       }`,
     fragmentShader:`
       uniform sampler2D frame;
-      uniform float stretch, horizon;
+      uniform float stretch, horizon, clock, aspect;
       varying vec2 screenUV;
       void main() {
         vec2 ray=screenUV-vec2(.5,horizon);
@@ -30,7 +29,16 @@ export function createNitroBlur(renderer) {
         vec2 stepUV=ray*(stretch*edge/8.);
         vec4 sum=original*2.;
         for(int i=1;i<=8;i++) sum+=texture2D(frame,screenUV-stepUV*float(i));
-        gl_FragColor=sum*.1;
+        // Short, staggered streaks travel out from the clear driving line.
+        vec2 direction=ray*vec2(aspect,1.);
+        float angle=(atan(direction.y,direction.x)/6.2831853+.5)*80.;
+        float seed=fract(sin(mod(floor(angle),80.)*45.71)*4375.23);
+        float lane=abs(fract(angle)-(.25+.5*seed));
+        float line=1.-smoothstep(.012,.065,lane);
+        float phase=fract(length(direction)*1.45-clock*(.8+.7*seed)+seed*17.);
+        float dash=smoothstep(.60,.92,phase)*(1.-smoothstep(.92,1.,phase));
+        float highlight=line*dash*edge*stretch*2.6;
+        gl_FragColor=vec4(mix(sum.rgb*.1,vec3(.74,.92,1.),highlight),original.a);
       }`
   });
   // One triangle covers the drawing buffer, including after a fullscreen resize.
@@ -40,11 +48,8 @@ export function createNitroBlur(renderer) {
   quad.frustumCulled=false;
   pass.add(quad);
 
-  return function apply(racing,boosting,speed,cockpit,dt) {
-    if(!racing || reducedMotion.matches) { strength=0; return; }
-    const target=boosting?.045+.03*Math.min(speed/76,1):0;
-    strength=THREE.MathUtils.damp(strength,target,boosting?12:18,dt);
-    if(strength<.001) return;
+  return function apply(strength,speed,cockpit,time) {
+    if(strength<.012) return;
 
     renderer.getDrawingBufferSize(size);
     if(!frame || frame.image.width!==size.x || frame.image.height!==size.y) {
@@ -55,8 +60,10 @@ export function createNitroBlur(renderer) {
     }
     // Copy the finished world image so antialiasing and tone mapping match the regular view.
     renderer.copyFramebufferToTexture(frame);
-    material.uniforms.stretch.value=strength;
+    material.uniforms.stretch.value=strength*(.11+.065*Math.min(speed/76,1))*(cockpit?.85:1);
     material.uniforms.horizon.value=cockpit?.50:.57;
+    material.uniforms.clock.value=time;
+    material.uniforms.aspect.value=size.x/size.y;
     renderer.render(pass,camera);
   };
 }

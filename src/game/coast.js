@@ -10,32 +10,65 @@ export function coastPoint(t) {return road.getPoint(THREE.MathUtils.euclideanMod
 
 export function buildCoast(scene) {
   const mat=color=>new THREE.MeshStandardMaterial({color,flatShading:true,roughness:.88});
-  function add(geo,material,x,y,z){
-    const mesh=new THREE.Mesh(geo,material);mesh.position.set(x,y,z);scene.add(mesh);return mesh;
+  function add(geo,material,x,y,z,parent=scene){
+    const mesh=new THREE.Mesh(geo,material);mesh.position.set(x,y,z);parent.add(mesh);return mesh;
   }
-  const sea=new THREE.MeshBasicMaterial({color:0x258da4});
-  const ocean=add(new THREE.PlaneGeometry(3900,3900),sea,0,-2.7,0);ocean.rotation.x=-Math.PI/2;
+  const tide={value:0};
+  const waterLevel=-2.7;
+  const swell='float swell(vec2 p,float t){return .38*sin(dot(p,vec2(.069,.041))-t*1.23)+.17*sin(dot(p,vec2(-.032,.11))-t*1.52);}';
+  const sea=new THREE.ShaderMaterial({
+    uniforms:{tide}, vertexShader:swell+`
+      uniform float tide; varying vec2 waterXZ;
+      void main(){vec3 p=position; waterXZ=p.xz; p.y+=swell(p.xz,tide);
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}`,
+    fragmentShader:swell+`
+      uniform float tide; varying vec2 waterXZ;
+      void main(){
+        float height=swell(waterXZ,tide);
+        float ripple=sin(dot(waterXZ,vec2(.17,.24))-2.3*tide+.9*sin(waterXZ.x*.07));
+        vec3 water=mix(vec3(.027,.31,.41),vec3(.07,.53,.56),.5+height*.9);
+        float crest=smoothstep(.38,.54,height)*smoothstep(.3,.95,ripple);
+        gl_FragColor=vec4(water+crest*vec3(.21,.26,.24),1.);
+        #include <colorspace_fragment>
+      }`
+  });
+  const oceanGeometry=new THREE.PlaneGeometry(3900,3900,160,160);
+  oceanGeometry.rotateX(-Math.PI/2);
+  add(oceanGeometry,sea,0,waterLevel,0);
   const rim=loop([[-148,-74],[-146,9],[-151,87],[-115,154],[-37,176],[26,151],
     [64,143],[117,164],[188,128],[197,47],[165,-27],[171,-88],[125,-139],
     [64,-150],[15,-182],[-68,-179],[-135,-139]]);
   const n=160, points=rim.getPoints(n).slice(0,-1);
   function ring(inner,y0,outer,y1,material) {
-    const coords=[];
+    const coords=[],uv=[];
     for(let i=0;i<n;i++){
       const a=points[i],b=points[(i+1)%n];
       const vertex=(p,s,y)=>[p.x*s,y,p.z*s];
       const v=[vertex(a,inner,y0),vertex(b,inner,y0),vertex(b,outer,y1),vertex(a,outer,y1)];
-      for(const k of [0,1,2,0,2,3])coords.push(...v[k]);
+      for(const k of [0,1,2,0,2,3]) {
+        coords.push(...v[k]); uv.push((i+(k===1||k===2?1:0))/n,k>=2?1:0);
+      }
     }
-    const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(coords,3));geo.computeVertexNormals();
+    const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(coords,3));geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geo.computeVertexNormals();
     material.side=THREE.DoubleSide;add(geo,material,0,0,0).receiveShadow=true;
   }
   const land=new THREE.Shape(points.map(p=>new THREE.Vector2(p.x,-p.z)));
   const island=add(new THREE.ShapeGeometry(land),mat(0xc4b987),0,-.35,0);
   island.rotation.x=-Math.PI/2;island.receiveShadow=true;
-  ring(1,-.35,1.08,-2.57,mat(0xe9cc94));
-  ring(1.08,-2.57,1.092,-2.60,new THREE.MeshBasicMaterial({color:0xe4f6ee}));
-  ring(1.092,-2.60,1.22,-2.66,new THREE.MeshBasicMaterial({color:0x54c8c1}));
+  ring(1,-.35,1.18,-5.0,mat(0xe9cc94));
+  const surf=new THREE.ShaderMaterial({uniforms:{tide},transparent:true,depthWrite:false,
+    vertexShader:swell+`uniform float tide; varying vec2 beach;
+      void main(){beach=uv;vec3 p=position;p.y+=swell(p.xz,tide);
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}`,
+    fragmentShader:`uniform float tide;varying vec2 beach;
+      void main(){
+        float wave=fract(beach.y*2.6+tide*.24+.16*sin(beach.x*75.398));
+        float foam=smoothstep(.68,.90,wave)*(1.-smoothstep(.90,1.,wave));
+        float fringe=smoothstep(0.,.17,beach.y)*(1.-smoothstep(.65,1.,beach.y));
+        gl_FragColor=vec4(.76,.94,.89,fringe*(.14+.68*foam));
+        #include <colorspace_fragment>
+      }`});
+  ring(1.055,waterLevel+.27,1.24,waterLevel+.27,surf);
 
   const chalk=mat(0xf6eee0),coral=mat(0xce4836),slate=mat(0x314757),wood=mat(0x876443);
   function tower(x,z){
@@ -63,14 +96,41 @@ export function buildCoast(scene) {
   const sail=new THREE.BufferGeometry();
   sail.setAttribute('position',new THREE.Float32BufferAttribute([0,0,0, 0,13,0, 7,.5,0],3));sail.computeVertexNormals();
   const canvas=mat(0xfff3d5);canvas.side=THREE.DoubleSide;
-  for(const [x,z] of [[-207,24],[-238,116],[-178,171],[25,227],[219,59],[54,-229]]){
-    const hull=add(new THREE.SphereGeometry(1,8,5),slate,x,-2.5,z);hull.scale.set(5.3,1.2,1.65);
-    add(sail,canvas,x-2,-1.6,z);add(new THREE.CylinderGeometry(.09,.11,13.3,5),wood,x-2,4.8,z);
-  }
+  const hullShape=new THREE.SphereGeometry(1,8,5),mastShape=new THREE.CylinderGeometry(.09,.11,13.3,5);
+  const wakeShape=new THREE.BufferGeometry();
+  wakeShape.setAttribute('position',new THREE.Float32BufferAttribute([
+    -3,0,0,-16,0,3.4,-16,0,4.4, -3,0,0,-16,0,-4.4,-16,0,-3.4
+  ],3));
+  wakeShape.setAttribute('color',new THREE.Float32BufferAttribute([
+    1,1,1,.7, 1,1,1,0, 1,1,1,.06, 1,1,1,.7, 1,1,1,.06, 1,1,1,0
+  ],4));
+  const spray=new THREE.MeshBasicMaterial({color:0xdbf7ef,vertexColors:true,transparent:true,side:THREE.DoubleSide,depthWrite:false});
+  const boats=Array.from({length:6},()=>{
+    const boat=new THREE.Group(); scene.add(boat);
+    add(hullShape,slate,0,.2,0,boat).scale.set(5.3,1.2,1.65);
+    add(sail,canvas,-2,1.1,0,boat); add(mastShape,wood,-2,7.5,0,boat);
+    add(wakeShape,spray,0,.32,0,boat);
+    return boat;
+  });
   const stone=mat(0x698788);
   for(let i=0;i<13;i++){
     const angle=i*.55,radius=550+i%4*95;
     const rock=add(new THREE.IcosahedronGeometry(1,0),stone,Math.cos(angle)*radius,-16,Math.sin(angle)*radius);
     rock.scale.set(53+i%4*15,30+i%3*11,45);
   }
+  function animate(dt) {
+    tide.value+=dt;
+    const t=tide.value;
+    boats.forEach((boat,i)=>{
+      const a=2.97+i*Math.PI/3+t*(.018+i*.0016);
+      const rx=225+(i%3)*20,rz=214+(i%2)*28;
+      const x=rx*Math.cos(a),z=rz*Math.sin(a);
+      const u=.069*x+.041*z-t*1.23,v=-.032*x+.11*z-t*1.52;
+      boat.position.set(x,waterLevel+.38*Math.sin(u)+.17*Math.sin(v),z);
+      boat.rotation.order='YXZ';
+      boat.rotation.set(.052*Math.cos(v),Math.atan2(-rz*Math.cos(a),-rx*Math.sin(a)),.034*Math.cos(u));
+    });
+  }
+  animate(0);
+  return animate;
 }

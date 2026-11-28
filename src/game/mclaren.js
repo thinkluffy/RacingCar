@@ -1,5 +1,45 @@
 import * as THREE from './vendor/three.module.js';
 
+// Keep the jet roots at the pipe mouths as the plumes expand and contract.
+export function createNitroJets(body) {
+  const profile=[
+    [.08,0,0xffffff,1], [.15,.32,0xc5faff,1], [.24,.9,0x41cfff,.92],
+    [.18,1.6,0x328aff,.65], [.12,2.4,0x5565ff,.38], [.005,3.3,0x6274ff,0]
+  ];
+  const shape=new THREE.LatheGeometry(profile.map(([r,d])=>new THREE.Vector2(r,d)),8);
+  const rgba=[];
+  for(let i=0;i<shape.attributes.position.count;i++) {
+    const [,,hex,alpha]=profile[i%profile.length];
+    const color=new THREE.Color(hex);
+    rgba.push(color.r,color.g,color.b,alpha);
+  }
+  shape.setAttribute('color',new THREE.Float32BufferAttribute(rgba,4));
+  shape.rotateX(-Math.PI/2);
+  const plume=new THREE.MeshBasicMaterial({vertexColors:true,transparent:true,depthWrite:false,toneMapped:false});
+  const halo=plume.clone();
+  halo.blending=THREE.AdditiveBlending;
+  halo.opacity=.28;
+  const jets=[-.62,.62].map(x=>{
+    const jet=new THREE.Mesh(shape,plume);
+    jet.position.set(x,.85,-2.79);
+    const glow=new THREE.Mesh(shape,halo);
+    glow.scale.set(1.6,1.6,1.14);
+    jet.add(glow);
+    body.add(jet);
+    return jet;
+  });
+  return function animateJets(strength,speed,time) {
+    for(let i=0;i<jets.length;i++) {
+      const jet=jets[i];
+      jet.visible=strength>.012;
+      if(!jet.visible) continue;
+      const pulse=Math.sin(time*35+i*2)*.09+Math.sin(time*17+i)*.06;
+      const width=(1+pulse)*Math.sqrt(strength);
+      jet.scale.set(width,width,strength*(1+speed/135-pulse));
+    }
+  };
+}
+
 // Sections run from tail to nose. The rear wheels share the same contact rig as the race physics.
 export function buildMcLaren(body, {paint, glass, carbon, headlight}) {
   body.name = 'McLaren 720S';
