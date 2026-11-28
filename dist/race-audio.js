@@ -1,6 +1,6 @@
 // Keep all sources behind one mute control. Audio starts on a user gesture.
 export function createRaceAudio() {
-  let context, master, engine, engineGain, squeal, squealGain, noiseFilter, cue;
+  let context, master, engine, engineGain, rubberGain, scrubFilter, cue;
   function start() {
     if (!context) {
       const Audio=window.AudioContext || window.webkitAudioContext;
@@ -11,14 +11,27 @@ export function createRaceAudio() {
       const engineFilter=context.createBiquadFilter(); engineFilter.frequency.value=650;
       engineGain=context.createGain(); engineGain.gain.value=0;
       engine.connect(engineFilter).connect(engineGain).connect(master); engine.start();
-      squealGain=context.createGain(); squealGain.gain.value=0; squealGain.connect(master);
-      squeal=context.createOscillator(); squeal.type='triangle'; squeal.connect(squealGain); squeal.start();
-      const noise=context.createBuffer(1,context.sampleRate,context.sampleRate);
-      const data=noise.getChannelData(0);
-      for(let i=0;i<data.length;i++) data[i]=Math.random()*2-1;
-      const scrape=context.createBufferSource(); scrape.buffer=noise; scrape.loop=true;
-      noiseFilter=context.createBiquadFilter(); noiseFilter.type='bandpass'; noiseFilter.Q.value=2.5;
-      scrape.connect(noiseFilter).connect(squealGain); scrape.start();
+      rubberGain=context.createGain();
+      rubberGain.gain.value=0;
+      rubberGain.connect(master);
+
+      // Filtered noise gives the rubber a grain without a sustained pitched note.
+      const noise=context.createBuffer(1,context.sampleRate*2,context.sampleRate);
+      const grain=noise.getChannelData(0);
+      let texture=0;
+      for(let i=0;i<grain.length;i++) {
+        texture=.48*texture+.52*(Math.random()*2-1);
+        grain[i]=texture;
+      }
+      const scrape=context.createBufferSource();
+      scrape.buffer=noise;
+      scrape.loop=true;
+      scrubFilter=context.createBiquadFilter();
+      scrubFilter.type='bandpass';
+      scrubFilter.Q.value=.85;
+      scrubFilter.frequency.value=850;
+      scrape.connect(scrubFilter).connect(rubberGain);
+      scrape.start();
     }
     if(context.state!=='running') context.resume().catch(()=>{});
   }
@@ -46,10 +59,9 @@ export function createRaceAudio() {
       engineGain.gain.setTargetAtTime(racing?.018+speed*.0003:0,now,.06);
       engine.frequency.setTargetAtTime(35+speed*2.4,now,.08);
       const strength=slip*Math.min(speed/42,1);
-      squealGain.gain.setTargetAtTime(racing?strength*.064:0,now,.04);
-      const pitch=550+strength*510+Math.sin(now*23)*22;
-      squeal.frequency.setTargetAtTime(pitch,now,.035);
-      noiseFilter.frequency.setTargetAtTime(pitch*1.6,now,.04);
+      const level=racing ? .25*strength : 0;
+      rubberGain.gain.setTargetAtTime(level,now,level>0?.09:.13);
+      scrubFilter.frequency.setTargetAtTime(730+410*strength,now,.15);
     }
   };
 }

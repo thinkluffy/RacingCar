@@ -27,13 +27,15 @@ run("keys.clear();keys.add('ArrowRight');for(let i=0;i<20;i++)updatePhysics(1/60
 const afterRight=run('lateral');
 run("keys.clear();keys.add('ArrowLeft');for(let i=0;i<40;i++)updatePhysics(1/60)");assert(run('lateral')>afterRight,'Left input moves toward screen-left');
 run("lateral=0;keys.clear();keys.add('KeyW');keys.add('Space');for(let i=0;i<90;i++)updatePhysics(1/60)");assert(run('nitro')<70,'Boost consumes nitro');assert(run('speed')>55,'Boost increases speed');
-run("keys.clear();keys.add('KeyS');for(let i=0;i<180;i++)updatePhysics(1/60)");assert.equal(run('speed'),0,'Braking stops car');assert(run('nitro')>90,'Nitro recharges');
+const afterBoost=run('nitro');
+run("keys.clear();keys.add('KeyS');for(let i=0;i<180;i++)updatePhysics(1/60)");assert.equal(run('speed'),0,'Braking stops car');assert.equal(run('nitro'),afterBoost,'Braking does not charge nitro');
 run("speed=59;lateral=14;keys.clear();keys.add('KeyW');for(let i=0;i<60;i++)updatePhysics(1/60)");assert(run('speed')<40,'Off-road slows car');
 
 // Drift is distinct from nitro and releases back to normal grip.
-run("speed=38;lateral=0;steer=0;drift=0;lateralVelocity=0;nitro=100;progress=300;keys.clear();keys.add('ShiftLeft');keys.add('ArrowRight');for(let i=0;i<20;i++)updatePhysics(1/60)");
-assert(run('drift')>.5,'Shift plus right steering engages drift');assert.equal(run('nitro'),100,'Drift does not consume nitro');assert(run('lateral')<0,'Drift preserves right steering direction');
-run("keys.clear();for(let i=0;i<60;i++)updatePhysics(1/60)");assert(Math.abs(run('drift'))<.01,'Releasing Shift recovers grip');
+run("speed=38;lateral=0;steer=0;drift=0;lateralVelocity=0;nitro=50;progress=300;keys.clear();keys.add('ShiftLeft');keys.add('ArrowRight');for(let i=0;i<20;i++)updatePhysics(1/60)");
+assert(run('drift')>.5,'Shift plus right steering engages drift');assert(run('nitro')>50,'Drift restores nitro');assert(run('lateral')<0,'Drift preserves right steering direction');
+const afterDrift=run('nitro');
+run("keys.clear();for(let i=0;i<60;i++)updatePhysics(1/60)");assert.equal(run('nitro'),afterDrift,'Coasting does not charge nitro');assert(Math.abs(run('drift'))<.01,'Releasing Shift recovers grip');
 run("speed=38;lateral=0;steer=0;drift=0;lateralVelocity=0;keys.clear();keys.add('ShiftRight');keys.add('ArrowLeft');for(let i=0;i<20;i++)updatePhysics(1/60)");assert(run('drift')<-.5,'Right Shift supports left drift');assert(run('lateral')>0,'Left drift preserves direction');
 run("speed=30;lateral=0;steer=0;drift=0;lateralVelocity=0;keys.clear();keys.add('KeyW');keys.add('Space');updatePhysics(1/60)");assert(run('speed')>30,'Space boosts without braking');
 

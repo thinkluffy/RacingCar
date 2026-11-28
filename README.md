@@ -17,7 +17,7 @@ Open http://localhost:4173. A local HTTP server is required for ES modules.
 - S / Down: brake
 - A / D or Left / Right: steer
 - Shift + steering: drift with reduced grip, tire smoke and body yaw
-- Space + throttle: nitro boost (recharges when released)
+- Space + throttle: nitro boost (starts full and only recharges while drifting)
 - C: chase / cockpit camera
 - Esc: pause / resume
 - M: sound on / off
