@@ -11,3 +11,23 @@
 @media(max-width:600px){.touch-controls{left:12px;right:12px}.touch-controls>div{gap:5px}.touch-controls button{width:44px;height:50px;font-size:14px}}
 
 body.racing footer{justify-content:flex-end}.controls-legend{margin-right:auto}
+
+#cockpit {
+  position:absolute;
+  inset:auto 0 0;
+  width:100%;
+  height:clamp(92px,24dvh,230px);
+  pointer-events:none;
+  z-index:1;
+}
+.in-cockpit #speedometer { display:none; }
+.in-cockpit #trackCard { top:108px; bottom:auto; }
+.in-cockpit .controls-legend { display:none; }
+@media (max-width:900px) {
+  .in-cockpit #trackCard { width:130px; padding:8px; top:95px; }
+  .in-cockpit #trackCard #map { height:65px; }
+  .in-cockpit #trackCard .track-heading { display:none; }
+}
+@media (max-height:480px) {
+  .in-cockpit #trackCard { display:none; }
+}
