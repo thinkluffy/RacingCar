@@ -2,7 +2,7 @@ import * as THREE from './vendor/three.module.js';
 
 import {createCockpit} from './cockpit.js?v=2';
 import {createSkidmarks} from './skidmarks.js?v=2';
-import {createRaceAudio} from './race-audio.js?v=2';
+import {createRaceAudio} from './race-audio.js?v=3';
 
 const $ = id => document.getElementById(id);
 const clamp = THREE.MathUtils.clamp;

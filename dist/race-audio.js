@@ -7,13 +7,16 @@ export function createRaceAudio() {
       if(!Audio) return;
       context=new Audio();
       master=context.createGain(); master.connect(context.destination);
+      const drivingMix = context.createGain();
+      drivingMix.gain.value = 2.82; // +9 dB for the continuous driving sounds.
+      drivingMix.connect(master);
       engine=context.createOscillator(); engine.type='sawtooth';
       const engineFilter=context.createBiquadFilter(); engineFilter.frequency.value=650;
       engineGain=context.createGain(); engineGain.gain.value=0;
-      engine.connect(engineFilter).connect(engineGain).connect(master); engine.start();
+      engine.connect(engineFilter).connect(engineGain).connect(drivingMix); engine.start();
       rubberGain=context.createGain();
       rubberGain.gain.value=0;
-      rubberGain.connect(master);
+      rubberGain.connect(drivingMix);
 
       // Filtered noise gives the rubber a grain without a sustained pitched note.
       const noise=context.createBuffer(1,context.sampleRate*2,context.sampleRate);
@@ -47,7 +50,7 @@ export function createRaceAudio() {
       const now=context.currentTime, end=now+(go?.36:.12);
       const tone=context.createOscillator(), volume=context.createGain();
       tone.frequency.value=go?1040:660;
-      volume.gain.setValueAtTime(.0001,now); volume.gain.exponentialRampToValueAtTime(.13,now+.008);
+      volume.gain.setValueAtTime(.0001,now); volume.gain.exponentialRampToValueAtTime(.18,now+.008);
       volume.gain.exponentialRampToValueAtTime(.0001,end);
       tone.connect(volume).connect(master); cue=tone;
       tone.onended=()=>{tone.disconnect();volume.disconnect();if(cue===tone)cue=null;};
