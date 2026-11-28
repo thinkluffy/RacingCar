@@ -20,7 +20,15 @@ export function createSkidmarks(scene) {
   let next=0,count=0,previous=null;
   return {
     reset() { next=0; count=0; previous=null; geometry.setDrawRange(0,0); },
-    update(car,active,time) {
+    update(car,active,time,visible) {
+      if (visible && !mesh.visible && count>0) {
+        // Include marks laid down while the cockpit camera hid this mesh.
+        position.addUpdateRange(0, count*vertices*3);
+        birth.addUpdateRange(0, count*vertices);
+        position.needsUpdate=true;
+        birth.needsUpdate=true;
+      }
+      mesh.visible=visible;
       material.uniforms.clock.value=time;
       if(!active) { previous=null; return; }
       const sin=Math.sin(car.rotation.y), cos=Math.cos(car.rotation.y);
@@ -35,8 +43,12 @@ export function createSkidmarks(scene) {
           }
         }
         times.fill(time,next*vertices,(next+1)*vertices);
-        position.addUpdateRange(next*vertices*3,vertices*3); birth.addUpdateRange(next*vertices,vertices);
-        position.needsUpdate=true; birth.needsUpdate=true;
+        if (visible) {
+          position.addUpdateRange(next*vertices*3,vertices*3);
+          birth.addUpdateRange(next*vertices,vertices);
+          position.needsUpdate=true;
+          birth.needsUpdate=true;
+        }
         next=(next+1)%slots; count=Math.min(slots,count+1); geometry.setDrawRange(0,count*vertices);
       }
       previous={x:rearX,z:rearZ,edges};

@@ -1,7 +1,7 @@
 import * as THREE from './vendor/three.module.js';
 
 import {createCockpit} from './cockpit.js?v=2';
-import {createSkidmarks} from './skidmarks.js';
+import {createSkidmarks} from './skidmarks.js?v=2';
 import {createRaceAudio} from './race-audio.js?v=2';
 
 const $ = id => document.getElementById(id);
@@ -288,7 +288,9 @@ if(newLap>lap){const lapTime=time-lapStart;bestRace=Math.min(bestRace,lapTime);l
 if(offroad&&speed>30)$('speed').style.color='#ffb87b';else $('speed').style.color='';
 }
 const cameraTarget=new THREE.Vector3(),lookTarget=new THREE.Vector3();let cameraInitialized=false;
-function updateScene(dt,now){const f=trackAt(startDistance+progress,lateral);const heading=Math.atan2(f.tangent.x,f.tangent.z)-steer*.12-drift*.48;
+function updateScene(dt,now){
+const cockpitView=cameraMode===1 && state!=='menu';
+const f=trackAt(startDistance+progress,lateral);const heading=Math.atan2(f.tangent.x,f.tangent.z)-steer*.12-drift*.48;
 settleCar(car,f,lateral,heading,steer*speed*.00065);
 for(const [index,opponent] of opponents.entries()) {
   const lane=opponent.lane+Math.sin(time*.35+index)*1.1;
@@ -296,7 +298,7 @@ for(const [index,opponent] of opponents.entries()) {
   settleCar(opponent.car,path,lane,Math.atan2(path.tangent.x,path.tangent.z),0);
 }
 if(state==='menu'){cameraTarget.copy(f.p).addScaledVector(f.tangent,-25).addScaledVector(f.normal,15);cameraTarget.y=11;lookTarget.copy(f.p).addScaledVector(f.tangent,28).addScaledVector(f.normal,-10);lookTarget.y=3;car.visible=true;}
-else if(cameraMode===1){cameraTarget.copy(f.p).addScaledVector(f.tangent,-.25);cameraTarget.y=1.72;lookTarget.copy(f.p).addScaledVector(f.tangent,55).addScaledVector(f.normal,(steer*.12+drift*.48)*30);lookTarget.y=1.72;car.visible=false;}
+else if(cockpitView){cameraTarget.copy(f.p).addScaledVector(f.tangent,-.25);cameraTarget.y=1.72;lookTarget.copy(f.p).addScaledVector(f.tangent,55).addScaledVector(f.normal,(steer*.12+drift*.48)*30);lookTarget.y=1.72;car.visible=false;}
 else{cameraTarget.copy(f.p).addScaledVector(f.tangent,-12.5-speed*.05);cameraTarget.y=6.3+speed*.025;lookTarget.copy(f.p).addScaledVector(f.tangent,18+speed*.18);lookTarget.y=1.5;car.visible=true;}
 const factor=cameraInitialized?1-Math.exp(-dt*(state==='menu'?2:7)):1;camera.position.lerp(cameraTarget,factor);camera.lookAt(lookTarget);cameraInitialized=true;
 const targetFov=state==='racing'&&car.userData.flame.visible?66:56;camera.fov=THREE.MathUtils.damp(camera.fov,targetFov,3,dt);camera.updateProjectionMatrix();
@@ -304,9 +306,9 @@ sunLight.position.copy(f.p).add(new THREE.Vector3(-110,200,-120));sunLight.targe
 $('speed').textContent=String(Math.round(speed*3.6)).padStart(3,'0');$('gear').textContent=speed<1?'N':Math.min(6,1+Math.floor(speed/13));$('nitroFill').style.width=`${nitro}%`;$('nitroLabel').textContent=`${Math.round(nitro)}%`;$('timer').textContent=formatTime(time);$('lap').innerHTML=`0${Math.min(TOTAL_LAPS,lap)}<span>/ 03</span>`;const rank=finishRank||1+opponents.filter(o=>o.finishTime!==null&&o.finishTime!==undefined||o.distance>progress).length;$('position').innerHTML=`0${rank}<span>/ 04</span>`;
 const sliding=state==='racing' && speed>12 && Math.abs(lateral)<ROAD_HALF-1.6 &&
   pressed('ShiftLeft','ShiftRight') && Math.abs(drift)>.15;
-skidmarks.update(car,sliding,time);
+skidmarks.update(car,sliding,time,!cockpitView);
 raceAudio.update((state==='racing' || state==='finishing') && soundOn,speed,sliding?Math.abs(drift):0);
-show('driftIndicator',state==='racing'&&Math.abs(drift)>.2);renderCockpit(cameraMode===1 && state!=='menu', Math.round(speed*3.6), $('gear').textContent,nitro,steer*.65+drift*.25);updateDriftSmoke(dt);
+show('driftIndicator',state==='racing'&&Math.abs(drift)>.2);renderCockpit(cockpitView, Math.round(speed*3.6), $('gear').textContent,nitro,steer*.65+drift*.25);updateDriftSmoke(dt);
 if(now>toastUntil)$('toast').style.opacity='0';drawMap();renderer.render(scene,camera);}
 let previous=performance.now();function animate(now){requestAnimationFrame(animate);const dt=Math.min((now-previous)/1000,.05);previous=now;if(state==='countdown'){countTime-=dt;const beat=Math.max(0,Math.ceil(countTime));
 if(beat!==countdownBeat) {
