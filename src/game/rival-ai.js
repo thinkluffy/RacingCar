@@ -1,11 +1,11 @@
 // Precompute braking speeds once per course. The backwards pass carries each corner's
 // braking point up the preceding straight, including across the timing line.
-export function makePaceProfile(length,start,trackAt) {
+export function makePaceProfile(length,start,trackAt,minCornerSpeed=48) {
   const count=Math.ceil(length/5),step=length/count;
   const limits=Array.from({length:count},(_,i)=>{
     const a=trackAt(start+i*step-5).tangent,b=trackAt(start+i*step+5).tangent;
     const angle=Math.abs(Math.atan2(a.z*b.x-a.x*b.z,a.x*b.x+a.z*b.z));
-    return Math.max(48,Math.min(68,Math.sqrt(43*10/Math.max(.001,angle))));
+    return Math.max(minCornerSpeed,Math.min(68,Math.sqrt(43*10/Math.max(.001,angle))));
   });
   for(let i=2*count-1;i>=0;i--){
     const index=i%count, next=limits[(index+1)%count];

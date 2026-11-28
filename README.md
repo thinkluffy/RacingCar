@@ -1,6 +1,6 @@
 # Sunset Circuit
 
-A low-poly browser racing game built with Three.js. Race five rivals through Canyon Run, Grand Prix, Alpine Pass, Coral Coast, and Paris Riverside. [Play online](https://www2.cyslabs.com/)
+A low-poly browser racing game built with Three.js. Race five rivals through Canyon Run, Grand Prix, Alpine Pass, Coral Coast, Paris Riverside, and the Nürburgring Nordschleife. [Play online](https://www2.cyslabs.com/)
 
 ## Run locally
 

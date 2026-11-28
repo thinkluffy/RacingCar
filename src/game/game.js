@@ -1,5 +1,6 @@
 import {createNitroBlur} from './nitro-blur.js';
-import {parisPoint,buildParis} from './paris.js';
+import {nordPoint,nordBank,nordSamples,buildNordVenue} from './nordschleife.js';
+import {parisPoint,buildParis,lightParisRoad} from './paris.js';
 import {coastPoint,buildCoast} from './coast.js';
 import {makePaceProfile,resetRival,driveRival} from './rival-ai.js';
 import {initLanguage,onLanguageChange,t} from './i18n.js?v=2';
@@ -19,24 +20,33 @@ const $ = id => document.getElementById(id);
 const clamp = THREE.MathUtils.clamp;
 const TAU = Math.PI * 2;
 const ROAD_HALF = 9.5;
-const TOTAL_LAPS = 3;
 const colors = {road:0x394743, sand:0xb98561, pine:0x234e43, orange:0xff6837};
 const courses = {
-  canyon: {name:'Canyon Run',link:'canyonLink',index:'01',best:'sunset-circuit-best',temperature:'24°',intro:'Race the canyon at sunset.'},
-  'grand-prix': {name:'Grand Prix',link:'grandPrixLink',index:'02',best:'sunset-grand-prix-best',temperature:'21°',intro:'Race past the grandstands and pit lane.'},
-  coast: {name:'Coral Coast',link:'coastLink',index:'04',best:'sunset-coast-best',temperature:'27°',intro:'Follow the shoreline past the lighthouse.'},
-  paris: {name:'Paris Riverside',link:'parisLink',index:'05',best:'sunset-paris-best',temperature:'20°',intro:'Cross the Seine beneath the Eiffel Tower.'},
-  alpine: {name:'Alpine Pass',link:'alpineLink',index:'03',best:'sunset-alpine-best',temperature:'8°',intro:'Climb the switchbacks and race down the valley.'}
+  canyon: {name:'Canyon Run',link:'canyonLink',laps:3,index:'01',best:'sunset-circuit-best',temperature:'24°',intro:'Race the canyon at sunset.'},
+  'grand-prix': {name:'Grand Prix',link:'grandPrixLink',laps:3,index:'02',best:'sunset-grand-prix-best',temperature:'21°',intro:'Race past the grandstands and pit lane.'},
+  coast: {name:'Coral Coast',link:'coastLink',laps:3,index:'04',best:'sunset-coast-best',temperature:'27°',intro:'Follow the shoreline past the lighthouse.'},
+  paris: {name:'Paris Riverside',link:'parisLink',laps:3,index:'05',best:'sunset-paris-street-best',temperature:'20°',intro:'Cross the Seine beneath the Eiffel Tower.'},
+  nordschleife: {name:'Nordschleife',link:'nordLink',laps:1,index:'06',best:'sunset-nordschleife-best',temperature:'16°',intro:'Race the full northern loop through the Eifel forest.'},
+  alpine: {name:'Alpine Pass',link:'alpineLink',laps:3,index:'03',best:'sunset-alpine-best',temperature:'8°',intro:'Climb the switchbacks and race down the valley.'}
 };
 function courseFromURL(url) {
   const id=url.searchParams.get('track');
   return Object.hasOwn(courses,id)?courses[id]:courses.canyon;
 }
-let course,isGrandPrix,isCoast,isAlpine,isParis,bestLapKey,gridStart;
+let parisNight=false;
+let course,isGrandPrix,isCoast,isAlpine,isParis,isNord,bestLapKey,gridStart;
 function renderCourseInfo() {
   const name=t(course.name);
+  $('courseLaps').textContent=t(course.laps===1?'1 lap':'3 laps');
+  $('guideGoal').textContent=t(course.laps===1?'Beat five rivals over one lap.':'Beat five rivals over three laps.');
   $('locationName').textContent=$('trackName').textContent=name.toUpperCase();
-  $('introCopy').textContent=t(course.intro);
+  $('introCopy').textContent=t(parisNight?'Race the illuminated banks of the Seine.':course.intro);
+  const timeButton=$('parisTime');
+  timeButton.hidden=!isParis;
+  $('nordCredit').hidden=!isNord;
+  timeButton.textContent=(parisNight?'☾ ':'☀ ')+t(parisNight?'Night':'Day');
+  timeButton.setAttribute('aria-label',t(parisNight?'Switch to daylight':'Switch to night'));
+  timeButton.title=timeButton.getAttribute('aria-label');
   $('world').setAttribute('aria-label',t('{course} race circuit',{course:name}));
   $('trackIndex').textContent=course.index+' / '+String(Object.keys(courses).length).padStart(2,'0');
   $('condition').textContent=course.temperature;
@@ -72,11 +82,13 @@ const mats = {road:material(colors.road), stripe:material(0xffe5b6),red:material
 const venue=new THREE.Group();
 scene.add(venue);
 function box(w,h,d,mat,x=0,y=0,z=0,parent=venue){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m;}
-function track(t){if(isParis)return parisPoint(t);if(isCoast)return coastPoint(t);if(isAlpine)return alpinePoint(t);if(isGrandPrix)return grandPrixPoint(t);const a=t*TAU;return new THREE.Vector3(190*Math.cos(a)+38*Math.cos(a*2+.45),.12,139*Math.sin(a)+23*Math.sin(a*3-.3));}
-function frame(t){const p=track(t);const tangent=track(t+.00015).sub(track(t-.00015)).normalize();const normal=new THREE.Vector3(tangent.z,0,-tangent.x).normalize();return {p,tangent,normal};}
-const samples=720, lengths=new Float64Array(samples+1);
+function track(t){if(isNord)return nordPoint(t);if(isParis)return parisPoint(t);if(isCoast)return coastPoint(t);if(isAlpine)return alpinePoint(t);if(isGrandPrix)return grandPrixPoint(t);const a=t*TAU;return new THREE.Vector3(190*Math.cos(a)+38*Math.cos(a*2+.45),.12,139*Math.sin(a)+23*Math.sin(a*3-.3));}
+function frame(t){const p=track(t);const tangent=track(t+.00015).sub(track(t-.00015)).normalize();const normal=new THREE.Vector3(tangent.z,0,-tangent.x).normalize();return {p,tangent,normal,bank:isNord?nordBank(t):0};}
+let samples=720;
+const lengths=new Float64Array(nordSamples+1);
 let trackLength,startDistance,startFrame,paceAt,shoulderWidth;
 function measureCourse() {
+  samples=isNord?nordSamples:720;
   let last=track(0);
   for(let i=1;i<=samples;i++) {
     const point=track(i/samples);
@@ -84,18 +96,18 @@ function measureCourse() {
     last=point;
   }
   trackLength=lengths[samples];
-  startDistance=isGrandPrix?0:trackLength*.02;
+  startDistance=(isNord||isGrandPrix)?0:trackLength*.02;
   startFrame=trackAt(startDistance);
-  paceAt=makePaceProfile(trackLength,startDistance,trackAt);
+  paceAt=makePaceProfile(trackLength,startDistance,trackAt,isParis?45:48);
 }
 function tAtDistance(distance){const d=((distance%trackLength)+trackLength)%trackLength;let lo=0,hi=samples;while(lo+1<hi){const mid=(lo+hi)>>1;if(lengths[mid]<=d)lo=mid;else hi=mid;}return (lo+(d-lengths[lo])/(lengths[lo+1]-lengths[lo]))/samples;}
-function trackAt(distance,lateral=0){const f=frame(tAtDistance(distance));return {...f,p:f.p.addScaledVector(f.normal,lateral)};}
-function ribbon(inner,outer,mat,height=.15,start=0,end=1,segments=samples){const pos=[],uv=[],indices=[];for(let i=0;i<=segments;i++){let t=start+(end-start)*i/segments;const f=frame(t);for(const offset of [inner,outer]){const v=f.p.clone().addScaledVector(f.normal,offset);pos.push(v.x,v.y-.12+height,v.z);uv.push(i/segments,offset===inner?0:1);}if(i<segments){const n=i*2;indices.push(n,n+2,n+1,n+1,n+2,n+3);}}const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geo.setIndex(indices);geo.computeVertexNormals();const mesh=new THREE.Mesh(geo,mat);mesh.receiveShadow=true;venue.add(mesh);return mesh;}
-let animateCoast;
+function trackAt(distance,lateral=0){const f=frame(tAtDistance(distance));f.p.addScaledVector(f.normal,lateral);f.p.y+=lateral*f.bank;return f;}
+function ribbon(inner,outer,mat,height=.15,start=0,end=1,segments=samples){const pos=[],uv=[],indices=[];for(let i=0;i<=segments;i++){let t=start+(end-start)*i/segments;const f=frame(t);for(const offset of [inner,outer]){const v=f.p.clone().addScaledVector(f.normal,offset);pos.push(v.x,v.y-.12+height+offset*f.bank,v.z);uv.push(i/segments,offset===inner?0:1);}if(i<segments){const n=i*2;indices.push(n,n+2,n+1,n+1,n+2,n+3);}}const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geo.setIndex(indices);geo.computeVertexNormals();const mesh=new THREE.Mesh(geo,mat);mesh.receiveShadow=true;venue.add(mesh);return mesh;}
+let animateCoast,illuminateParis;
 const startLights=[];
 const sharedMaterials=new Set(Object.values(mats));
 function clearVenue() {
-  animateCoast=null;
+  animateCoast=null;illuminateParis=null;
   const geometry=new Set(),materials=new Set(),textures=new Set();
   venue.traverse(part=>{
     if(part.geometry) geometry.add(part.geometry);
@@ -104,6 +116,7 @@ function clearVenue() {
   });
   for(const item of materials) {
     if(item.map) textures.add(item.map);
+    if(item.lightMap) textures.add(item.lightMap);
     item.dispose();
   }
   for(const item of geometry) item.dispose();
@@ -112,9 +125,10 @@ function clearVenue() {
   startLights.length=0;
 }
 function buildVenue() {
-  seed=91277;
+  seed=91277;sky.position.set(0,0,0);
   sky.material.uniforms.top.value.set('#709caa');sky.material.uniforms.bottom.value.set('#efb88c');
   scene.fog.color.setHex(0xd5b28d);scene.fog.density=.00165;sun.visible=true;
+  hemi.intensity=2.6;sunLight.intensity=3.4;hemi.groundColor.setHex(0x31544a);
   hemi.color.setHex(0xffe8c4);sunLight.color.setHex(0xffd0a2);
   mats.road.color.setHex(colors.road);mats.stripe.color.setHex(0xffe5b6);mats.red.color.setHex(0xc95d42);
   if(isGrandPrix) {
@@ -124,15 +138,29 @@ function buildVenue() {
     hemi.color.setHex(0xf2f7ff); sunLight.color.setHex(0xfff2de);
   }
   shoulderWidth=isAlpine?18:13;
-  ribbon(-shoulderWidth,shoulderWidth,material(isGrandPrix?0x6a9980:0xd3ae7b),.03);ribbon(-ROAD_HALF,ROAD_HALF,mats.road,.16);
-  for(let i=0;i<240;i++){const s=i/240,e=(i+1)/240;for(const side of [-1,1])ribbon(Math.min(side*9.5,side*10.4),Math.max(side*9.5,side*10.4),i%2?mats.stripe:mats.red,.19,s,e,3);}
-  if(!isGrandPrix)for(let i=0;i<110;i++)ribbon(-.11,.11,mats.stripe,.18,i/110,(i+.43)/110,3);
+  ribbon(-shoulderWidth,shoulderWidth,material(isNord?0x627948:isGrandPrix?0x6a9980:0xd3ae7b),.03);
+  const road=ribbon(-ROAD_HALF,ROAD_HALF,parisNight?material(0x545867):mats.road,.16);
+  if(parisNight) lightParisRoad(road);
+  if(!isNord)for(let i=0;i<240;i++){const s=i/240,e=(i+1)/240;for(const side of [-1,1])ribbon(Math.min(side*9.5,side*10.4),Math.max(side*9.5,side*10.4),i%2?mats.stripe:mats.red,.19,s,e,3);}
+  if(!isGrandPrix && !isNord)for(let i=0;i<110;i++)ribbon(-.11,.11,mats.stripe,.18,i/110,(i+.43)/110,3);
   ribbon(-9.15,-8.95,mats.stripe,.18);ribbon(8.95,9.15,mats.stripe,.18);
   if(isParis) {
     sky.material.uniforms.top.value.set(0x82a2be); sky.material.uniforms.bottom.value.set(0xf5d7c2);
     scene.fog.color.setHex(0xe1cfc4); scene.fog.density=.0018;
     mats.road.color.setHex(0x4f5056);
-    buildParis(venue);
+    if(parisNight) {
+      sky.material.uniforms.top.value.set(0x314367);sky.material.uniforms.bottom.value.set(0x7887a1);
+      scene.fog.color.setHex(0x303e59);scene.fog.density=.0024;sun.visible=false;
+      hemi.color.setHex(0xa8bfe6);hemi.groundColor.setHex(0x434965);hemi.intensity=.72;
+      sunLight.color.setHex(0xb4c7ec);sunLight.intensity=.58;
+    }
+    illuminateParis=buildParis(venue,parisNight);
+  } else if(isNord) {
+    sky.material.uniforms.top.value.set(0x7392aa);sky.material.uniforms.bottom.value.set(0xdce5de);
+    scene.fog.color.setHex(0xc2d1cb);scene.fog.density=.0018;sun.visible=false;
+    mats.road.color.setHex(0x474a4b);mats.stripe.color.setHex(0xf4f2e6);
+    hemi.color.setHex(0xe5efef);sunLight.color.setHex(0xffefd3);
+    buildNordVenue(venue,frame);
   } else if(isCoast) {
     scene.fog.color.setHex(0xc0e2df);scene.fog.density=.0011;
     sky.material.uniforms.top.value.set(0x5aafda);sky.material.uniforms.bottom.value.set(0xc5ebe6);
@@ -219,7 +247,7 @@ function settleCar(vehicle,frame,lane,heading,bodyRoll) {
   const slope=tangent.y/(tangent.x*tangent.x+tangent.z*tangent.z);
   vehicle.rotation.order='YXZ';
   vehicle.rotation.x=-Math.atan(slope*(tangent.x*sin+tangent.z*cos));
-  vehicle.rotation.z=Math.atan(slope*(tangent.x*cos-tangent.z*sin));
+  vehicle.rotation.z=Math.atan(slope*(tangent.x*cos-tangent.z*sin)+frame.bank*(cos*frame.normal.x-sin*frame.normal.z));
   let heightSum=0;
   for(const {axle,contact} of vehicle.userData.wheels) {
     const {x,z}=axle.position;
@@ -321,8 +349,8 @@ function formatTime(t){const m=Math.floor(t/60),s=Math.floor(t%60),ms=Math.floor
 function show(id,on=true){$(id).classList.toggle('hidden',!on);}
 let lastToast;
 function toast(msg,values){lastToast=[msg,values];$('toast').textContent=t(msg,values);$('toast').style.opacity='1';toastUntil=performance.now()+2200;}
-function resetRace(){show('finishBanner',false);finishElapsed=0;skidmarks.reset();countdownBeat=null;goUntil=0;raceAudio.stopCue();speed=0;progress=gridStart;lateral=2.4;steer=0;drift=0;lateralVelocity=0;car.userData.boosting=false;nitro=100;time=0;lap=1;lapStart=0;bestRace=Infinity;finishRank=0;collisionCooldown=0;keys.clear();opponents.forEach((o,i)=>resetRival(o,i,(isGrandPrix?gridStart+8:8)+i*8));}
-function startRace(){resetRace();state='countdown';syncMenuMusic();syncPauseLabel();countTime=3;document.body.classList.add('racing');show('intro',false);show('edition',false);show('raceHud');show('speedometer');show('touchControls');show('finish',false);show('pauseModal',false);show('help',false);if(soundOn)raceAudio.start();toast('Get ready for three laps');}
+function resetRace(){show('finishBanner',false);finishElapsed=0;skidmarks.reset();countdownBeat=null;goUntil=0;raceAudio.stopCue();speed=0;progress=gridStart;lateral=2.4;steer=0;drift=0;lateralVelocity=0;car.userData.boosting=false;nitro=100;time=0;lap=1;lapStart=0;bestRace=Infinity;finishRank=0;collisionCooldown=0;keys.clear();opponents.forEach((o,i)=>resetRival(o,i,((isGrandPrix||isNord)?gridStart+8:8)+i*8));}
+function startRace(){resetRace();state='countdown';syncMenuMusic();syncPauseLabel();countTime=3;document.body.classList.add('racing');show('intro',false);show('edition',false);show('raceHud');show('speedometer');show('touchControls');show('finish',false);show('pauseModal',false);show('help',false);if(soundOn)raceAudio.start();toast(course.laps===1?'Get ready for one lap':'Get ready for three laps');}
 function pauseRace(){if(state==='racing'||state==='countdown'){stateBeforePause=state;state='paused';syncMenuMusic();raceAudio.stopCue();raceAudio.update(false,0,0,false,updateEngine(speed,false,false,false,0));keys.clear();show('pauseModal');syncPauseLabel();$('resume').focus({preventScroll:true});}else if(state==='paused')resumeRace();}
 let stateBeforePause='racing';function resumeRace(){if(state!=='paused')return;state=stateBeforePause;show('pauseModal',false);syncPauseLabel();}
 function home() {
@@ -365,7 +393,7 @@ function renderResults() {
 }
 
 function updateOpponents(dt,clock) {
-  const line=TOTAL_LAPS*trackLength;
+  const line=course.laps*trackLength;
   const player={lane:lateral,distance:progress,speed,finishTime:state==='racing'?null:time};
   for(const rival of opponents) {
     if(rival.finishTime==null) {
@@ -484,7 +512,21 @@ addEventListener('keydown',e=>{
 for(const b of document.querySelectorAll('[data-key]')){b.addEventListener('pointerdown',e=>{e.preventDefault();b.setPointerCapture(e.pointerId);keys.add(b.dataset.key);b.style.background='#fb754ac9';});const release=()=>{keys.delete(b.dataset.key);b.style.background='';};b.addEventListener('pointerup',release);b.addEventListener('pointercancel',release);b.addEventListener('lostpointercapture',release);}
 const pressed=(...codes)=>codes.some(c=>keys.has(c));
 const mapCtx=$('map').getContext('2d');
-function drawMap(){const c=mapCtx;c.clearRect(0,0,480,280);const mp=p=>({x:240+p.x*.81,y:140+p.z*.7});c.beginPath();for(let i=0;i<=180;i++){let p=mp(track(i/180));if(i===0)c.moveTo(p.x,p.y);else c.lineTo(p.x,p.y);}c.strokeStyle='#bdd0b82b';c.lineWidth=17;c.lineJoin='round';c.stroke();c.strokeStyle='#b9c9ad';c.lineWidth=3;c.stroke();const s=mp(startFrame.p);c.fillStyle='#f0dfb6';c.fillRect(s.x-4,s.y-6,8,12);for(const o of opponents){const p=mp(trackAt(startDistance+o.distance).p);c.beginPath();c.arc(p.x,p.y,4,0,TAU);c.fillStyle='#e1d5b3';c.fill();}const p=mp(trackAt(startDistance+progress).p);c.beginPath();c.arc(p.x,p.y,10,0,TAU);c.fillStyle='#ff71352e';c.fill();c.beginPath();c.arc(p.x,p.y,5.5,0,TAU);c.fillStyle='#ff793f';c.fill();}
+let mapOutline,mapPoint;
+function prepareMap() {
+  const count=isNord?600:180;
+  const points=Array.from({length:count},(_,i)=>track(i/count));
+  if(isNord) {
+    const bounds=new THREE.Box3().setFromPoints(points);
+    const center=bounds.getCenter(new THREE.Vector3());
+    const scale=Math.min(448/(bounds.max.x-bounds.min.x),248/(bounds.max.z-bounds.min.z));
+    mapPoint=p=>({x:240+(p.x-center.x)*scale,y:140+(p.z-center.z)*scale});
+  } else mapPoint=p=>({x:240+p.x*.81,y:140+p.z*.7});
+  mapOutline=new Path2D();
+  points.forEach((point,i)=>{const p=mapPoint(point);if(i)mapOutline.lineTo(p.x,p.y);else mapOutline.moveTo(p.x,p.y);});
+  mapOutline.closePath();
+}
+function drawMap(){const c=mapCtx,mp=mapPoint;c.clearRect(0,0,480,280);c.strokeStyle='#bdd0b82b';c.lineWidth=17;c.lineJoin='round';c.stroke(mapOutline);c.strokeStyle='#b9c9ad';c.lineWidth=3;c.stroke(mapOutline);const s=mp(startFrame.p);c.fillStyle='#f0dfb6';c.fillRect(s.x-4,s.y-6,8,12);for(const o of opponents){const p=mp(trackAt(startDistance+o.distance).p);c.beginPath();c.arc(p.x,p.y,4,0,TAU);c.fillStyle='#e1d5b3';c.fill();}const p=mp(trackAt(startDistance+progress).p);c.beginPath();c.arc(p.x,p.y,10,0,TAU);c.fillStyle='#ff71352e';c.fill();c.beginPath();c.arc(p.x,p.y,5.5,0,TAU);c.fillStyle='#ff793f';c.fill();}
 function updatePhysics(dt){collisionCooldown=Math.max(0,collisionCooldown-dt);time+=dt;
 const throttle=pressed('KeyW','ArrowUp'),brake=pressed('KeyS','ArrowDown');const input=(pressed('KeyD','ArrowRight')?1:0)-(pressed('KeyA','ArrowLeft')?1:0);
 const roadFrame=trackAt(startDistance+progress);
@@ -515,7 +557,7 @@ else if(drifting && Math.abs(drift)>.15) nitro=Math.min(100,nitro+10*dt);
 car.userData.boosting=boosting;
 updateOpponents(dt,time);
 const newLap=Math.max(1,Math.floor(progress/trackLength)+1);
-if(newLap>lap){const lapTime=time-lapStart;bestRace=Math.min(bestRace,lapTime);lapStart=time;if(!storedBest||lapTime<storedBest){storedBest=lapTime;try{localStorage.setItem(bestLapKey,String(storedBest));}catch{}renderBestLap();}lap=newLap;if(lap>TOTAL_LAPS){finishRace(time-dt*(progress-TOTAL_LAPS*trackLength)/(progress-previousProgress));}else toast('Lap {lap} of {total} · Last lap {time}',{lap,total:TOTAL_LAPS,time:formatTime(lapTime)});}
+if(newLap>lap){const lapTime=time-lapStart;bestRace=Math.min(bestRace,lapTime);lapStart=time;if(!storedBest||lapTime<storedBest){storedBest=lapTime;try{localStorage.setItem(bestLapKey,String(storedBest));}catch{}renderBestLap();}lap=newLap;if(lap>course.laps){finishRace(time-dt*(progress-course.laps*trackLength)/(progress-previousProgress));}else toast('Lap {lap} of {total} · Last lap {time}',{lap,total:course.laps,time:formatTime(lapTime)});}
 if(offroad&&speed>30)$('speed').style.color='#ffb87b';else $('speed').style.color='';
 }
 const cameraTarget=new THREE.Vector3(),lookTarget=new THREE.Vector3();let cameraInitialized=false;
@@ -529,6 +571,7 @@ if(isGrandPrix) {
 const cockpitView=cameraMode===1 && state!=='menu';
 const f=trackAt(startDistance+progress,lateral);const heading=Math.atan2(f.tangent.x,f.tangent.z)-steer*.12-drift*.48;
 settleCar(car,f,lateral,heading,steer*speed*.00065);
+illuminateParis?.(f.p);
 for(const opponent of opponents) {
   const lane=opponent.lane;
   const path=trackAt(startDistance+opponent.distance,lane);
@@ -546,7 +589,7 @@ camera.updateProjectionMatrix();
 sunLight.position.copy(f.p).add(new THREE.Vector3(-110,200,-120));sunLight.target.position.copy(f.p);
 const driving=state==='racing' || state==='finishing';
 const engineState=updateEngine(speed,state==='racing' && pressed('KeyW','ArrowUp'),boosting,driving,dt);
-$('speed').textContent=String(Math.round(speed*3.6)).padStart(3,'0');$('gear').textContent=engineState.gear;$('nitroFill').style.width=`${nitro}%`;$('nitroLabel').textContent=`${Math.round(nitro)}%`;$('timer').textContent=formatTime(time);$('lap').innerHTML=`0${Math.min(TOTAL_LAPS,lap)}<span>/ 03</span>`;const rank=finishRank||1+opponents.filter(o=>o.finishTime!==null&&o.finishTime!==undefined||o.distance>progress).length;$('position').innerHTML=`0${rank}<span>/ ${fieldSize}</span>`;
+$('speed').textContent=String(Math.round(speed*3.6)).padStart(3,'0');$('gear').textContent=engineState.gear;$('nitroFill').style.width=`${nitro}%`;$('nitroLabel').textContent=`${Math.round(nitro)}%`;$('timer').textContent=formatTime(time);$('lap').innerHTML=`0${Math.min(course.laps,lap)}<span>/ ${String(course.laps).padStart(2,'0')}</span>`;const rank=finishRank||1+opponents.filter(o=>o.finishTime!==null&&o.finishTime!==undefined||o.distance>progress).length;$('position').innerHTML=`0${rank}<span>/ ${fieldSize}</span>`;
 const sliding=state==='racing' && speed>12 && Math.abs(lateral)<ROAD_HALF-1.6 &&
   pressed('ShiftLeft','ShiftRight') && Math.abs(drift)>.15;
 skidmarks.update(car,sliding,time,!cockpitView);
@@ -554,11 +597,15 @@ raceAudio.update(driving && soundOn,speed,sliding?Math.abs(drift):0,boosting,eng
 show('driftIndicator',state==='racing'&&Math.abs(drift)>.2);renderCockpit(cockpitView, Math.round(speed*3.6),engineState,nitro,steer*.65+drift*.25);updateDriftSmoke(dt);
 if(now>toastUntil)$('toast').style.opacity='0';
 drawMap();
+if(isNord) sky.position.copy(camera.position);
 renderer.render(scene,camera);
 applyNitroBlur(reducedMotion.matches?0:boostStrength,speed,cockpitView,time);
 }
-function selectCourse(next) {
-  if(course!==next) {
+function selectCourse(url) {
+  const next=courseFromURL(url);
+  const night=next===courses.paris && url.searchParams.get('time')!=='day';
+  if(course!==next || parisNight!==night) {
+    parisNight=night;
     if(course) $(course.link).removeAttribute('aria-current');
     clearVenue();
     course=next;
@@ -566,11 +613,13 @@ function selectCourse(next) {
     isCoast=course===courses.coast;
     isParis=course===courses.paris;
     isAlpine=course===courses.alpine;
-    gridStart=isGrandPrix?-8*(opponents.length+1):-12;
+    isNord=course===courses.nordschleife;
+    gridStart=(isGrandPrix||isNord)?-8*(opponents.length+1):-12;
     bestLapKey=course.best;
     storedBest=0;
     try { storedBest=Number(localStorage.getItem(bestLapKey))||0; } catch {}
     measureCourse();
+    prepareMap();
     buildVenue();
     $(course.link).setAttribute('aria-current','page');
     renderCourseInfo();
@@ -585,11 +634,18 @@ for(const link of document.querySelectorAll('.track-picker a, a.brand')) {
     event.preventDefault();
     const url=new URL(link.href);
     if(url.href!==location.href) history.pushState(null,'',url);
-    selectCourse(courseFromURL(url));
+    selectCourse(url);
   });
 }
-addEventListener('popstate',()=>selectCourse(courseFromURL(new URL(location.href))));
-selectCourse(courseFromURL(new URL(location.href)));
+$('parisTime').addEventListener('click',()=>{
+  const url=new URL(location.href);
+  if(parisNight) url.searchParams.set('time','day');
+  else url.searchParams.delete('time');
+  history.pushState(null,'',url);
+  selectCourse(url);
+});
+addEventListener('popstate',()=>selectCourse(new URL(location.href)));
+selectCourse(new URL(location.href));
 onLanguageChange(renderCourseInfo);
 let previous=performance.now();function animate(now){requestAnimationFrame(animate);const dt=Math.min((now-previous)/1000,.05);previous=now;if(state==='countdown'){countTime-=dt;const beat=Math.max(0,Math.ceil(countTime));
 if(beat!==countdownBeat) {

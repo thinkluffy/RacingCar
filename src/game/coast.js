@@ -83,7 +83,7 @@ export function buildCoast(scene) {
   const frond=new THREE.BufferGeometry();
   frond.setAttribute('position',new THREE.Float32BufferAttribute([0,0,0, 2.8,1,.9, 3,.4,0, 0,0,0, 3,.4,0, 2.8,1,-.9, 2.8,1,.9, 6,-1.3,0, 3,.4,0, 3,.4,0, 6,-1.3,0, 2.8,1,-.9],3));
   frond.computeVertexNormals();leaf.side=THREE.DoubleSide;
-  const palms=[[-94,-77],[-94,-39],[-93,1],[-88,46],[-77,75],[-44,110],[8,77],[69,66],[127,74],[105,-33],[60,-88],[-58,-107]];
+  const palms=[[-94,-77],[-94,-39],[-93,1],[-88,46],[-77,75],[-44,110],[8,77],[69,66],[127,74],[80,-35],[60,-88],[-58,-107]];
   const crowns=new THREE.InstancedMesh(frond,leaf,palms.length*8),dummy=new THREE.Object3D();
   palms.forEach(([x,z],i)=>{
     add(trunk,wood,x,4,z).rotation.z=.07;
