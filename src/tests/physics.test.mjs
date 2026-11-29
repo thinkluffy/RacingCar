@@ -1,5 +1,6 @@
 import {makePaceProfile,resetRival,driveRival} from '../game/rival-ai.js';
 import {verifyNordScenery} from './nord-venue.test.mjs';
+import {suzukaPoint,suzukaSamples,suzukaCrossing,buildSuzukaVenue} from '../game/suzuka.js';
 import {nordPoint,nordBank,nordSamples} from '../game/nordschleife.js';
 import {buildParis,parisPoint} from '../game/paris.js';
 import {buildCoast,coastPoint} from '../game/coast.js';
@@ -13,13 +14,13 @@ import * as THREE from '../game/vendor/three.module.js';
 // Exercise the actual game update functions without requiring a WebGL renderer.
 const source=readFileSync(new URL('../game/game.js',import.meta.url),'utf8');
 const extract=(from,to)=>source.slice(source.indexOf(from),source.indexOf(to,source.indexOf(from)));
-for (const id of ['canyon','grand-prix','alpine','coast','paris','nordschleife']) verifyCircuit(id);
+for (const id of ['canyon','grand-prix','alpine','coast','paris','nordschleife','suzuka']) verifyCircuit(id);
 
 function verifyCircuit(id) {
 const isCoast=id==='coast',isGrandPrix=id==='grand-prix',isAlpine=id==='alpine';
 const elements=new Map();
 const visible=new Map();
-const context=vm.createContext({THREE,Math,console,t,isNord:id==='nordschleife',nordPoint,nordBank,nordSamples,isParis:id==='paris',parisPoint,isCoast,coastPoint,makePaceProfile,resetRival,driveRival,renderBestLap(){},isAlpine,alpinePoint,isGrandPrix,grandPrixPoint,localStorage:{setItem(){}},$:id=>{if(!elements.has(id))elements.set(id,{style:{},textContent:'',innerHTML:'',focus(){}});return elements.get(id);},toast(){},show(id,on=true){visible.set(id,on)}});
+const context=vm.createContext({THREE,Math,console,t,isSuzuka:id==='suzuka',suzukaPoint,suzukaSamples,isNord:id==='nordschleife',nordPoint,nordBank,nordSamples,isParis:id==='paris',parisPoint,isCoast,coastPoint,makePaceProfile,resetRival,driveRival,renderBestLap(){},isAlpine,alpinePoint,isGrandPrix,grandPrixPoint,localStorage:{setItem(){}},$:id=>{if(!elements.has(id))elements.set(id,{style:{},textContent:'',innerHTML:'',focus(){}});return elements.get(id);},toast(){},show(id,on=true){visible.set(id,on)}});
 vm.runInContext(`
 const bestLapKey=isGrandPrix?"sunset-grand-prix-best":"sunset-circuit-best";
 const clamp=THREE.MathUtils.clamp, TAU=Math.PI*2, ROAD_HALF=9.5;
@@ -42,6 +43,25 @@ ${extract('function updatePhysics(dt)', 'const cameraTarget=')}
 const run=s=>vm.runInContext(s,context);
 const expectedLaps=id==='nordschleife'?1:3;
 assert.equal(run('course.laps'),expectedLaps);
+if(id==='suzuka') {
+  assert(Math.abs(run('trackLength')-5807)<.02,'Suzuka four-wheel GP lap length');
+  const under=suzukaPoint(suzukaCrossing.under),over=suzukaPoint(suzukaCrossing.over);
+  assert(Math.hypot(under.x-over.x,under.z-over.z)<.5 && over.y-under.y>9);
+  const venue=new THREE.Group();buildSuzukaVenue(venue,run('frame'));venue.updateMatrixWorld(true);
+  const roof=new THREE.Raycaster(under.clone().add(new THREE.Vector3(0,1.5,0)),new THREE.Vector3(0,1,0),0,12);
+  const hits=roof.intersectObjects(venue.children);
+  assert(hits.length && hits[0].distance>6,'Solid overhead span clears the lower driving surface');
+  const station=t=>run(`lengths[Math.round(${t}*samples)]`);
+  for(const [here,other] of [[suzukaCrossing.under,suzukaCrossing.over],[suzukaCrossing.over,suzukaCrossing.under]]) {
+    const d=station(here);
+    run(`progress=${d}-18;lateral=0;placePlayerOnGrid();speed=23;collisionCooldown=0;time=0;
+      opponents.forEach(o=>{o.distance=${station(other)};o.lane=0;});
+      keys.add('KeyW');for(let i=0;i<70;i++)updatePhysics(1/60);`);
+    assert(run('progress')>d+8 && run('progress')<d+35 && run('lap')===1);
+    assert.equal(run('collisionCooldown'),0,'Cars on opposite decks pass independently');
+  }
+  run("keys.clear();speed=0;progress=-12;lateral=0;time=0;placePlayerOnGrid();opponents.forEach((o,i)=>resetRival(o,i,i*8))");
+}
 if(id==='nordschleife') {
   verifyNordScenery(run('frame'));
   assert(Math.abs(run('trackLength')-20832)<1,'Full T13 lap length in metres');

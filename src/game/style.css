@@ -136,8 +136,8 @@ html:lang(zh-CN) h1 { font-size:clamp(54px,7vw,110px); line-height:1.04; }
 }
 #parisTime:hover { background:#283d55; }
 
-#nordCredit { color:#c4cec5; font-size:10px; text-decoration:underline; }
-#nordCredit:not([hidden]) { display:block; width:fit-content; margin-top:9px; }
+#trackCredit { color:#c4cec5; font-size:10px; text-decoration:underline; }
+#trackCredit:not([hidden]) { display:block; width:fit-content; margin-top:9px; }
 @media (min-width:601px) and (max-width:1050px) {
   .track-picker { display:grid; grid-template-columns:repeat(3,auto); }
 }

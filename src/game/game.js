@@ -1,4 +1,5 @@
 import {createNitroBlur} from './nitro-blur.js';
+import {suzukaPoint,suzukaSamples,buildSuzukaVenue} from './suzuka.js';
 import {nordPoint,nordBank,nordSamples,buildNordVenue} from './nordschleife.js';
 import {parisPoint,buildParis,lightParisRoad} from './paris.js';
 import {coastPoint,buildCoast} from './coast.js';
@@ -26,6 +27,7 @@ const courses = {
   'grand-prix': {name:'Grand Prix',link:'grandPrixLink',laps:3,index:'02',best:'sunset-grand-prix-best',temperature:'21°',intro:'Race past the grandstands and pit lane.'},
   coast: {name:'Coral Coast',link:'coastLink',laps:3,index:'04',best:'sunset-coast-best',temperature:'27°',intro:'Follow the shoreline past the lighthouse.'},
   paris: {name:'Paris Riverside',link:'parisLink',laps:3,index:'05',best:'sunset-paris-street-best',temperature:'20°',intro:'Cross the Seine beneath the Eiffel Tower.'},
+  suzuka: {name:'Suzuka',link:'suzukaLink',laps:3,index:'07',best:'sunset-suzuka-best',temperature:'22°',intro:'Thread the Esses and cross the figure-eight bridge.'},
   nordschleife: {name:'Nordschleife',link:'nordLink',laps:1,index:'06',best:'sunset-nordschleife-best',temperature:'16°',intro:'Race the full northern loop through the Eifel forest.'},
   alpine: {name:'Alpine Pass',link:'alpineLink',laps:3,index:'03',best:'sunset-alpine-best',temperature:'8°',intro:'Climb the switchbacks and race down the valley.'}
 };
@@ -34,7 +36,7 @@ function courseFromURL(url) {
   return Object.hasOwn(courses,id)?courses[id]:courses.canyon;
 }
 let parisNight=false;
-let course,isGrandPrix,isCoast,isAlpine,isParis,isNord,bestLapKey,gridStart;
+let course,isGrandPrix,isCoast,isAlpine,isParis,isNord,isSuzuka,bestLapKey,gridStart;
 function renderCourseInfo() {
   const name=t(course.name);
   $('courseLaps').textContent=t(course.laps===1?'1 lap':'3 laps');
@@ -43,7 +45,9 @@ function renderCourseInfo() {
   $('introCopy').textContent=t(parisNight?'Race the illuminated banks of the Seine.':course.intro);
   const timeButton=$('parisTime');
   timeButton.hidden=!isParis;
-  $('nordCredit').hidden=!isNord;
+  const credit=$('trackCredit');
+  credit.hidden=!(isNord||isSuzuka);
+  if(!credit.hidden) credit.href=isSuzuka?'./data/suzuka.json':'./data/nordschleife.json';
   timeButton.textContent=(parisNight?'☾ ':'☀ ')+t(parisNight?'Night':'Day');
   timeButton.setAttribute('aria-label',t(parisNight?'Switch to daylight':'Switch to night'));
   timeButton.title=timeButton.getAttribute('aria-label');
@@ -82,14 +86,14 @@ const mats = {road:material(colors.road), stripe:material(0xffe5b6),red:material
 const venue=new THREE.Group();
 scene.add(venue);
 function box(w,h,d,mat,x=0,y=0,z=0,parent=venue){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m;}
-function track(t){if(isNord)return nordPoint(t);if(isParis)return parisPoint(t);if(isCoast)return coastPoint(t);if(isAlpine)return alpinePoint(t);if(isGrandPrix)return grandPrixPoint(t);const a=t*TAU;return new THREE.Vector3(190*Math.cos(a)+38*Math.cos(a*2+.45),.12,139*Math.sin(a)+23*Math.sin(a*3-.3));}
+function track(t){if(isSuzuka)return suzukaPoint(t);if(isNord)return nordPoint(t);if(isParis)return parisPoint(t);if(isCoast)return coastPoint(t);if(isAlpine)return alpinePoint(t);if(isGrandPrix)return grandPrixPoint(t);const a=t*TAU;return new THREE.Vector3(190*Math.cos(a)+38*Math.cos(a*2+.45),.12,139*Math.sin(a)+23*Math.sin(a*3-.3));}
 function frame(t){const p=track(t);const tangent=track(t+.00015).sub(track(t-.00015)).normalize();const normal=new THREE.Vector3(tangent.z,0,-tangent.x).normalize();return {p,tangent,normal,bank:isNord?nordBank(t):0};}
 let samples=720;
 const routePoints=[];
 const lengths=new Float64Array(nordSamples+1);
 let trackLength,startDistance,startFrame,paceAt,shoulderWidth;
 function measureCourse() {
-  samples=isNord?nordSamples:720;
+  samples=isNord?nordSamples:isSuzuka?suzukaSamples:720;
   let last=track(0);
   routePoints.length=samples+1;
   routePoints[0]=last;
@@ -100,7 +104,7 @@ function measureCourse() {
     last=point;
   }
   trackLength=lengths[samples];
-  startDistance=(isNord||isGrandPrix)?0:trackLength*.02;
+  startDistance=(isNord||isGrandPrix||isSuzuka)?0:trackLength*.02;
   startFrame=trackAt(startDistance);
   paceAt=makePaceProfile(trackLength,startDistance,trackAt,isParis?45:48);
 }
@@ -177,18 +181,18 @@ function buildVenue() {
   hemi.intensity=2.6;sunLight.intensity=3.4;hemi.groundColor.setHex(0x31544a);
   hemi.color.setHex(0xffe8c4);sunLight.color.setHex(0xffd0a2);
   mats.road.color.setHex(colors.road);mats.stripe.color.setHex(0xffe5b6);mats.red.color.setHex(0xc95d42);
-  if(isGrandPrix) {
+  if(isGrandPrix || isSuzuka) {
     mats.road.color.setHex(0x414751); mats.stripe.color.setHex(0xf7f7ef); mats.red.color.setHex(0xd92d40);
     sky.material.uniforms.top.value.set('#498bb3'); sky.material.uniforms.bottom.value.set('#d5e6ed');
     scene.fog.color.setHex(0xc1d3d8); sun.visible=false;
     hemi.color.setHex(0xf2f7ff); sunLight.color.setHex(0xfff2de);
   }
   shoulderWidth=isAlpine?18:13;
-  ribbon(-shoulderWidth,shoulderWidth,material(isNord?0x627948:isGrandPrix?0x6a9980:0xd3ae7b),.03);
+  ribbon(-shoulderWidth,shoulderWidth,material(isNord||isSuzuka?0x627948:isGrandPrix?0x6a9980:0xd3ae7b),.03);
   const road=ribbon(-ROAD_HALF,ROAD_HALF,parisNight?material(0x545867):mats.road,.16);
   if(parisNight) lightParisRoad(road);
-  if(!isNord)for(let i=0;i<240;i++){const s=i/240,e=(i+1)/240;for(const side of [-1,1])ribbon(Math.min(side*9.5,side*10.4),Math.max(side*9.5,side*10.4),i%2?mats.stripe:mats.red,.19,s,e,3);}
-  if(!isGrandPrix && !isNord)for(let i=0;i<110;i++)ribbon(-.11,.11,mats.stripe,.18,i/110,(i+.43)/110,3);
+  if(!isNord && !isSuzuka)for(let i=0;i<240;i++){const s=i/240,e=(i+1)/240;for(const side of [-1,1])ribbon(Math.min(side*9.5,side*10.4),Math.max(side*9.5,side*10.4),i%2?mats.stripe:mats.red,.19,s,e,3);}
+  if(!isGrandPrix && !isNord && !isSuzuka)for(let i=0;i<110;i++)ribbon(-.11,.11,mats.stripe,.18,i/110,(i+.43)/110,3);
   ribbon(-9.15,-8.95,mats.stripe,.18);ribbon(8.95,9.15,mats.stripe,.18);
   if(isParis) {
     sky.material.uniforms.top.value.set(0x82a2be); sky.material.uniforms.bottom.value.set(0xf5d7c2);
@@ -201,6 +205,9 @@ function buildVenue() {
       sunLight.color.setHex(0xb4c7ec);sunLight.intensity=.58;
     }
     illuminateParis=buildParis(venue,parisNight);
+  } else if(isSuzuka) {
+    scene.fog.density=.00115;
+    buildSuzukaVenue(venue,frame);
   } else if(isNord) {
     sky.material.uniforms.top.value.set(0x7392aa);sky.material.uniforms.bottom.value.set(0xdce5de);
     scene.fog.color.setHex(0xc2d1cb);scene.fog.density=.0018;sun.visible=false;
@@ -395,7 +402,7 @@ function formatTime(t){const m=Math.floor(t/60),s=Math.floor(t%60),ms=Math.floor
 function show(id,on=true){$(id).classList.toggle('hidden',!on);}
 let lastToast;
 function toast(msg,values){lastToast=[msg,values];$('toast').textContent=t(msg,values);$('toast').style.opacity='1';toastUntil=performance.now()+2200;}
-function resetRace(){show('finishBanner',false);finishElapsed=0;skidmarks.reset();countdownBeat=null;goUntil=0;raceAudio.stopCue();speed=0;progress=gridStart;lateral=2.4;steer=0;drift=0;placePlayerOnGrid();car.userData.boosting=false;nitro=100;time=0;lap=1;lapStart=0;bestRace=Infinity;finishRank=0;collisionCooldown=0;keys.clear();opponents.forEach((o,i)=>resetRival(o,i,((isGrandPrix||isNord)?gridStart+8:8)+i*8));}
+function resetRace(){show('finishBanner',false);finishElapsed=0;skidmarks.reset();countdownBeat=null;goUntil=0;raceAudio.stopCue();speed=0;progress=gridStart;lateral=2.4;steer=0;drift=0;placePlayerOnGrid();car.userData.boosting=false;nitro=100;time=0;lap=1;lapStart=0;bestRace=Infinity;finishRank=0;collisionCooldown=0;keys.clear();opponents.forEach((o,i)=>resetRival(o,i,((isGrandPrix||isNord||isSuzuka)?gridStart+8:8)+i*8));}
 function startRace(){resetRace();state='countdown';syncMenuMusic();syncPauseLabel();countTime=3;document.body.classList.add('racing');show('intro',false);show('edition',false);show('raceHud');show('speedometer');show('touchControls');show('finish',false);show('pauseModal',false);show('help',false);if(soundOn)raceAudio.start();toast(course.laps===1?'Get ready for one lap':'Get ready for three laps');}
 function pauseRace(){if(state==='racing'||state==='countdown'){stateBeforePause=state;state='paused';syncMenuMusic();raceAudio.stopCue();raceAudio.update(false,0,0,false,updateEngine(speed,false,false,false,0));keys.clear();show('pauseModal');syncPauseLabel();$('resume').focus({preventScroll:true});}else if(state==='paused')resumeRace();}
 let stateBeforePause='racing';function resumeRace(){if(state!=='paused')return;state=stateBeforePause;show('pauseModal',false);syncPauseLabel();}
@@ -562,9 +569,9 @@ const pressed=(...codes)=>codes.some(c=>keys.has(c));
 const mapCtx=$('map').getContext('2d');
 let mapOutline,mapPoint;
 function prepareMap() {
-  const count=isNord?600:180;
+  const count=isNord||isSuzuka?600:180;
   const points=Array.from({length:count},(_,i)=>track(i/count));
-  if(isNord) {
+  if(isNord||isSuzuka) {
     const bounds=new THREE.Box3().setFromPoints(points);
     const center=bounds.getCenter(new THREE.Vector3());
     const scale=Math.min(448/(bounds.max.x-bounds.min.x),248/(bounds.max.z-bounds.min.z));
@@ -654,7 +661,7 @@ raceAudio.update(driving && soundOn,speed,sliding?Math.abs(drift):0,boosting,eng
 show('driftIndicator',state==='racing'&&Math.abs(drift)>.2);renderCockpit(cockpitView, Math.round(speed*3.6),engineState,nitro,steer*.65+drift*.25);updateDriftSmoke(dt);
 if(now>toastUntil)$('toast').style.opacity='0';
 drawMap();
-if(isNord) sky.position.copy(camera.position);
+if(isNord||isSuzuka) sky.position.copy(camera.position);
 renderer.render(scene,camera);
 applyNitroBlur(reducedMotion.matches?0:boostStrength,speed,cockpitView,time);
 }
@@ -671,7 +678,8 @@ function selectCourse(url) {
     isParis=course===courses.paris;
     isAlpine=course===courses.alpine;
     isNord=course===courses.nordschleife;
-    gridStart=(isGrandPrix||isNord)?-8*(opponents.length+1):-12;
+    isSuzuka=course===courses.suzuka;
+    gridStart=(isGrandPrix||isNord||isSuzuka)?-8*(opponents.length+1):-12;
     bestLapKey=course.best;
     storedBest=0;
     try { storedBest=Number(localStorage.getItem(bestLapKey))||0; } catch {}

@@ -1,0 +1,20 @@
+Sunset Circuit asset notices
+
+Three.js
+See vendor/LICENSE for the renderer's MIT license and copyright notice.
+
+Nordschleife and Suzuka route data
+Track geometry © OpenTrackData, derived from © OpenStreetMap contributors.
+Elevation source: AWS Terrain Tiles.
+Adapted routes: data/nordschleife.json and data/suzuka.json (ODbL 1.0).
+Source: https://github.com/chendo/opentrackdata/blob/main/data/tracks/nordschleife.geojson
+Source: https://github.com/chendo/opentrackdata/blob/main/data/tracks/suzuka.geojson
+Credits: https://github.com/chendo/opentrackdata/blob/main/ATTRIBUTION.md
+License: https://opendatacommons.org/licenses/odbl/1-0/
+
+Menu music
+The project's MIT grant covers the game code. Obtain separate permission
+from the rights holder to reuse the recording in menu-theme.m4a.
+
+Vehicle brands
+Vehicle names and trademarks belong to their respective owners.

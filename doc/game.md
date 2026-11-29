@@ -28,8 +28,10 @@ All meshes are procedural: cars, terrain, circuit, canyon, trees, lake and start
 
 ## Validation
 
-Run commands from the repository root. `npm run check` checks the game entry point and `npm test` runs race physics and finish-line tests on all six circuits. Browser QA covers rendering, race start/countdown, acceleration, braking, nitro, camera, pause/resume, restart and responsive controls.
+Run commands from the repository root. `npm run check` checks the game entry point and `npm test` runs race physics and finish-line tests on all seven circuits. Browser QA covers rendering, race start/countdown, acceleration, braking, nitro, camera, pause/resume, restart and responsive controls.
 
 Three.js r170 is vendored in `src/game/vendor/three.module.js` (MIT license, see `src/game/vendor/LICENSE`).
 
 The Nordschleife uses the full T13 loop. Its resampled centreline and elevation data are available in `src/game/data/nordschleife.json` under ODbL 1.0. Track geometry © OpenTrackData, derived from © OpenStreetMap contributors. Elevation comes from AWS Terrain Tiles. Road width, banking, forest and buildings are adapted for gameplay. [Source data and credits](https://github.com/chendo/opentrackdata/blob/main/ATTRIBUTION.md)
+
+Suzuka uses the public Grand Prix lap profile calibrated to the 5.807 km four-wheel circuit. The road after Degner passes under the back straight approaching 130R. The deck clearance and approaches are modelled for the game. [Suzuka data and attribution](../src/game/data/suzuka.json)

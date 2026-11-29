@@ -28,6 +28,8 @@ try {
     filter: path => path !== entryPage && !path.endsWith('.js') && !path.endsWith('.map')
   });
 
+  cpSync(join(root, 'LICENSE'), join(next, 'LICENSE'));
+
   // Keep the renderer's public exports and its license intact.
   const engine = await transform(readFileSync(join(source, 'vendor/three.module.js'), 'utf8'), {
     format: 'esm', target: 'es2022', minify: true, legalComments: 'inline'

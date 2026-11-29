@@ -4,6 +4,7 @@ const chinese = {
   'THE GOLDEN HOUR COLLECTION':'落日系列', 'CHASE':'追逐', 'THE':'', 'SUN.':'落日',
   'Night':'夜景', 'Day':'白昼', 'Switch to daylight':'切换至白昼', 'Switch to night':'切换至夜景',
   'Race the illuminated banks of the Seine.':'沿塞纳河夜赛，驶过金色灯光下的埃菲尔铁塔。',
+  'Suzuka':'铃鹿赛道', 'Thread the Esses and cross the figure-eight bridge.':'穿过连续 S 弯，飞驰在八字形立交上。',
   'Nordschleife':'纽北赛道', 'Race the full northern loop through the Eifel forest.':'穿越艾费尔森林，挑战完整的纽博格林北环。',
   'Paris Riverside':'巴黎河岸', 'Cross the Seine beneath the Eiffel Tower.':'在埃菲尔铁塔旁飞驰，跨过塞纳河。',
   'Coral Coast':'珊瑚海岸', 'Follow the shoreline past the lighthouse.':'沿着海岸线，驶过灯塔。',
