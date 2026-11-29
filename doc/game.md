@@ -24,7 +24,7 @@ Open http://localhost:4173. A local HTTP server is required for ES modules.
 
 Race five AI cars over one lap on the Nordschleife or three laps on the other circuits. Off-road driving slows the car, collisions cost speed, and the best lap persists in local storage. Race pauses on tab switch or window blur. Sound is enabled by default. Menu music plays before a race and fades into the starting countdown. Some browsers require a click or key press before playback.
 
-All meshes are procedural: cars, terrain, circuit, canyon, trees, lake and start gate. The game uses forgiving arcade steering constrained to the circuit. WebGL is required. Google Fonts is optional and has system-font fallbacks.
+All meshes are procedural: cars, terrain, circuit, canyon, trees, lake and start gate. Steering changes the heading of the car. Release the steering controls to drive straight, or hold Shift while steering to slide through a corner. WebGL is required. Google Fonts is optional and has system-font fallbacks.
 
 ## Validation
 

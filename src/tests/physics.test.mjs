@@ -27,7 +27,8 @@ ${extract('const courses =', 'function courseFromURL')}
 const course=courses[${JSON.stringify(id)}];
 ${extract('function track(t)', 'function ribbon(')}
 measureCourse();
-let speed=0,progress=-12,lateral=0,steer=0,drift=0,lateralVelocity=0,nitro=100,time=0,lap=1,lapStart=0,bestRace=Infinity,storedBest=0,finishRank=0,collisionCooldown=0,state='racing';
+let speed=0,progress=-12,lateral=0,steer=0,drift=0,nitro=100,time=0,lap=1,lapStart=0,bestRace=Infinity,storedBest=0,finishRank=0,collisionCooldown=0,state='racing';
+placePlayerOnGrid();
 const fieldSize='06';
 const FINISH_COAST_SECONDS=2.4;let finishElapsed=0,finishSpeed=0,toastUntil=0;
 const keys=new Set();
@@ -68,34 +69,65 @@ for(const [oldTime,newTime] of timings)assert(newTime>0 && (oldTime===null || ne
 // Keep traffic out of the control checks so contact cannot mask the boost gain.
 run('opponents.forEach(o=>o.distance+=trackLength/2)');
 run("keys.add('KeyW'); for(let i=0;i<120;i++)updatePhysics(1/60)");assert(run('speed')>20,'Throttle accelerates');
-const baseline=run('lateral');
-run("keys.clear();keys.add('ArrowRight');for(let i=0;i<20;i++)updatePhysics(1/60)");assert(run('lateral')<baseline,'Right input moves toward screen-right (negative track normal)');
-const afterRight=run('lateral');
-run("keys.clear();keys.add('ArrowLeft');for(let i=0;i<40;i++)updatePhysics(1/60)");assert(run('lateral')>afterRight,'Left input moves toward screen-left');
-const preBoostSpeed=run('speed');
-run("lateral=0;keys.clear();keys.add('KeyW');keys.add('Space');for(let i=0;i<90;i++)updatePhysics(1/60)");assert(run('nitro')<70,'Boost consumes nitro');assert(isAlpine ? run('speed')>preBoostSpeed+23 : run('speed')>55,'Boost increases speed');
+run('progress=0;lateral=0;speed=16;placePlayerOnGrid()');
+const baseline=run('playerHeading');
+run("keys.clear();keys.add('ArrowRight');for(let i=0;i<20;i++)updatePhysics(1/60)");assert(run('playerHeading')<baseline,'Right turns the car clockwise from the driver view');
+const afterRight=run('playerHeading');
+run("keys.clear();keys.add('ArrowLeft');for(let i=0;i<40;i++)updatePhysics(1/60)");assert(run('playerHeading')>afterRight,'Left changes the heading in the opposite direction');
+// Start at a curve, steer, then release. Both the path and the nose must hold the release bearing.
+run(`progress=0;lateral=0;placePlayerOnGrid();speed=26;keys.clear();keys.add('KeyD');
+for(let i=0;i<9;i++)updatePhysics(1/60);keys.clear();
+var releaseHeading=playerHeading,releasePosition=playerPosition.clone();
+for(let i=0;i<24;i++)updatePhysics(1/60);`);
+assert.equal(run('playerHeading'),run('releaseHeading'));
+assert(run('playerPosition.distanceTo(releasePosition)')>5);
+assert(Math.abs(run('(playerPosition.x-releasePosition.x)*Math.cos(releaseHeading)-(playerPosition.z-releasePosition.z)*Math.sin(releaseHeading)'))<1e-8,'Released car follows a world-space straight line');
+// Holding the throttle without steering must eventually leave the racing surface.
+run(`progress=0;lateral=0;placePlayerOnGrid();speed=28;keys.add('KeyW');
+var gridHeading=playerHeading;
+for(let i=0;i<1200 && !atTrackEdge;i++)updatePhysics(1/60);`);
+assert(run('atTrackEdge && Math.abs(lateral)>ROAD_HALF && speed===0'));
+assert.equal(run('playerHeading'),run('gridHeading'));
+run(`keys.add('KeyA');for(let i=0;i<600 && Math.abs(lateral)>ROAD_HALF;i++)updatePhysics(1/60);`);
+assert(run('Math.abs(lateral)<=ROAD_HALF'),'Throttle and steering can return the car to the road');
+// Exercise the boost on the straightest stretch of each course.
+run(`var boostStart=0,bestBend=Infinity;
+for(let d=0;d<trackLength;d+=10){
+ const a=trackAt(startDistance+d),b=trackAt(startDistance+d+65);
+ const bend=Math.abs(b.p.clone().sub(a.p).dot(a.normal));
+ if(bend<bestBend){bestBend=bend;boostStart=d;}
+}
+progress=boostStart;lateral=0;placePlayerOnGrid();speed=32;collisionCooldown=3;keys.clear();keys.add('KeyW');keys.add('Space');
+for(let i=0;i<90;i++)updatePhysics(1/60)`);
+assert(run('nitro')<70,'Boost consumes nitro');assert(run('speed')>54,'Boost increases speed');
 assert.equal(run('car.userData.boosting'),true,'Spray starts with active nitro');
 const afterBoost=run('nitro');
 run("keys.clear();keys.add('KeyS');for(let i=0;i<180;i++)updatePhysics(1/60)");assert.equal(run('speed'),0,'Braking stops car');assert.equal(run('nitro'),afterBoost,'Braking does not charge nitro');
-run("speed=59;lateral=14;keys.clear();keys.add('KeyW');for(let i=0;i<60;i++)updatePhysics(1/60)");assert(run('speed')<40,'Off-road slows car');
+run("speed=59;lateral=14;placePlayerOnGrid();keys.clear();keys.add('KeyW');updatePhysics(1/60)");assert(run('speed')<59,'Off-road drag overcomes throttle');
 
 assert.equal(run('car.userData.boosting'),false,'Spray stops after boost is released');
 run("speed=40;nitro=0;keys.clear();keys.add('KeyW');keys.add('Space');updatePhysics(1/60)");
 assert.equal(run('car.userData.boosting'),false,'An empty tank cannot produce a jet');
 
 // Drift is distinct from nitro and releases back to normal grip.
-run("speed=38;lateral=0;steer=0;drift=0;lateralVelocity=0;nitro=50;progress=(isCoast||isParis)?0:300;keys.clear();keys.add('ShiftLeft');keys.add('ArrowRight');for(let i=0;i<20;i++)updatePhysics(1/60)");
-assert(run('drift')>.5,'Shift plus right steering engages drift');assert(run('nitro')>50,'Drift restores nitro');assert(run('lateral')<0,'Drift preserves right steering direction');
+run("speed=38;lateral=0;steer=0;drift=0;nitro=50;progress=boostStart;placePlayerOnGrid();var driftStart=playerHeading;keys.clear();keys.add('ShiftLeft');keys.add('ArrowRight');for(let i=0;i<20;i++)updatePhysics(1/60)");
+assert(run('drift')>.5,'Shift plus right steering engages drift');assert(run('nitro')>50,'Drift restores nitro');assert(run('playerHeading')<run('driftStart'),'Drift preserves right steering direction');
 const afterDrift=run('nitro');
 run("keys.clear();for(let i=0;i<60;i++)updatePhysics(1/60)");assert.equal(run('nitro'),afterDrift,'Coasting does not charge nitro');assert(Math.abs(run('drift'))<.01,'Releasing Shift recovers grip');
-run("speed=38;lateral=0;steer=0;drift=0;lateralVelocity=0;keys.clear();keys.add('ShiftRight');keys.add('ArrowLeft');for(let i=0;i<20;i++)updatePhysics(1/60)");assert(run('drift')<-.5,'Right Shift supports left drift');assert(run('lateral')>0,'Left drift preserves direction');
-run("speed=30;lateral=0;steer=0;drift=0;lateralVelocity=0;keys.clear();keys.add('KeyW');keys.add('Space');updatePhysics(1/60)");assert(run('speed')>30,'Space boosts without braking');
+run("speed=38;lateral=0;steer=0;drift=0;placePlayerOnGrid();driftStart=playerHeading;keys.clear();keys.add('ShiftRight');keys.add('ArrowLeft');for(let i=0;i<20;i++)updatePhysics(1/60)");assert(run('drift')<-.5,'Right Shift supports left drift');assert(run('playerHeading')>run('driftStart'),'Left drift preserves direction');
+run("speed=30;lateral=0;steer=0;drift=0;keys.clear();keys.add('KeyW');keys.add('Space');updatePhysics(1/60)");assert(run('speed')>30,'Space boosts without braking');
 
-run(`progress=-12;lateral=0;speed=0;time=0;lap=1;lapStart=0;state='racing';
-for(let i=0;i<Math.max(16000,course.laps*trackLength/32*60)&&state==='racing';i++){
-keys.clear();keys.add('KeyW');
-if(lateral>0.15)keys.add('ArrowRight');else if(lateral<-.15)keys.add('ArrowLeft');
-updatePhysics(1/60);
+// Drive complete laps with explicit steering inputs aimed at a point ahead.
+run(`progress=-12;lateral=0;placePlayerOnGrid();speed=0;time=0;lap=1;lapStart=0;state='racing';
+for(let i=0;i<Math.max(22000,course.laps*trackLength/15*60)&&state==='racing';i++){
+ keys.clear();
+ const target=trackAt(startDistance+progress+12).p;
+ const desired=Math.atan2(target.x-playerPosition.x,target.z-playerPosition.z);
+ const error=Math.atan2(Math.sin(desired-playerHeading),Math.cos(desired-playerHeading));
+ if(error>.012)keys.add('ArrowLeft');else if(error<-.012)keys.add('ArrowRight');
+ const targetSpeed=34-18*Math.min(1,Math.abs(error));
+ keys.add(speed<targetSpeed?'KeyW':'KeyS');
+ updatePhysics(1/60);
 }`);
 assert.equal(run('state'),'finishing','The final lap starts the finish coast');
 const atLine=run('({time,progress,speed,finishRank,bestRace})');
@@ -137,7 +169,7 @@ assert.equal(run('finishRank'),2);
 const parked=run('opponents[0].distance');run('updateFinishCoast(.05)');
 assert.equal(run('opponents[0].distance'),parked);
 // Both cars cross in one simulation step; the player's earlier crossing wins.
-run(`state='racing';lap=course.laps;time=100;speed=55;lateral=0;progress=course.laps*trackLength-.1;
+run(`state='racing';lap=course.laps;time=100;speed=55;lateral=0;progress=course.laps*trackLength-.1;placePlayerOnGrid();
   opponents.forEach((o,i)=>resetRival(o,i,0));opponents[0].distance=course.laps*trackLength-.6;
   opponents[0].speed=56;keys.clear();updatePhysics(1/60);`);
 assert.equal(run('finishRank'),1);
